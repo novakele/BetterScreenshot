@@ -1,0 +1,336 @@
+/**
+ * Draws the request and response panes as an image. Everything happens in the
+ * page: no request leaves Caido, and no library is needed.
+ */
+export type Scheme = "dark" | "light";
+export type Options = { scheme: Scheme; frame: boolean };
+
+type Run = {
+  text: string;
+  x: number;
+  y: number;
+  font: string;
+  muted: boolean;
+};
+type Pane = { x: number; y: number; width: number; height: number };
+/** What was on screen, including the text that needs scrolling. */
+export type Snapshot = {
+  width: number;
+  height: number;
+  radius: number;
+  panes: Pane[];
+  runs: Run[];
+};
+
+/** Browsers cannot draw endless images, and nobody could read them. */
+const MAX_HEIGHT = 8000;
+const GAP = 12;
+const SCALE = 2;
+
+const measure = document.createElement("canvas").getContext("2d");
+
+export const caidoScheme = (): Scheme =>
+  getComputedStyle(document.documentElement).colorScheme === "light"
+    ? "light"
+    : "dark";
+
+const fontOf = (style: CSSStyleDeclaration) =>
+  `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+/** Distance from the top of a text box to the line the letters stand on. */
+function ascentOf(font: string): number {
+  if (!measure) return 0;
+  measure.font = font;
+  return Math.round(measure.measureText("x").fontBoundingBoxAscent);
+}
+
+/** One run for each piece of a text node that is on one line. */
+function textRuns(node: Text, x: number, y: number): Run[] {
+  const parent = node.parentElement;
+  if (!parent) return [];
+  const font = fontOf(getComputedStyle(parent));
+  const ascent = ascentOf(font);
+  const muted = parent.closest(".text-fg-muted") !== null;
+  const runs: Run[] = [];
+  const range = document.createRange();
+  let top: number | undefined;
+  let at = 0;
+  // Characters, not UTF-16 units: an emoji must not be split.
+  for (const char of node.data) {
+    const from = at;
+    at += char.length;
+    if (/[\r\n\t]/.test(char)) {
+      top = undefined;
+      continue;
+    }
+    range.setStart(node, from);
+    range.setEnd(node, at);
+    const rect = range.getBoundingClientRect();
+    const run = runs[runs.length - 1];
+    if (run && top !== undefined && Math.abs(rect.top - top) < 3) {
+      run.text += char;
+      run.x = Math.min(run.x, rect.left - x);
+      continue;
+    }
+    // Trailing spaces at the end of a wrapped line have no box.
+    if (rect.height === 0) continue;
+    top = rect.top;
+    runs.push({
+      text: char,
+      x: rect.left - x,
+      y: rect.top - y + ascent,
+      font,
+      muted,
+    });
+  }
+  return runs;
+}
+
+function iconRun(icon: Element, x: number, y: number): Run | undefined {
+  const style = getComputedStyle(icon, "::before");
+  const text = /^"(.+)"/.exec(style.content)?.[1];
+  if (text === undefined) return undefined;
+  const font = fontOf(style);
+  const rect = icon.getBoundingClientRect();
+  if (!measure) return undefined;
+  measure.font = font;
+  const size = measure.measureText(text);
+  const ascent = size.fontBoundingBoxAscent;
+  const height = ascent + size.fontBoundingBoxDescent;
+  return {
+    text,
+    x: rect.left - x,
+    y: rect.top - y + (rect.height - height) / 2 + ascent,
+    font,
+    muted: false,
+  };
+}
+
+/** Read the boxes on screen. Each one is a title, a `pre` and some notes. */
+export function capture(elements: HTMLElement[]): Snapshot {
+  const stacked =
+    elements.length < 2 ||
+    elements[0]?.getBoundingClientRect().left ===
+      elements[1]?.getBoundingClientRect().left;
+
+  const sizes = elements.map((element) => {
+    const pre = element.querySelector("pre");
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    const last = element.lastElementChild?.getBoundingClientRect();
+    const overflow = pre ? pre.scrollHeight - pre.clientHeight : 0;
+    return {
+      width: box.width - (pre ? pre.offsetWidth - pre.clientWidth : 0),
+      height:
+        (last?.bottom ?? box.bottom) -
+        box.top +
+        overflow +
+        parseFloat(style.paddingBottom),
+      overflow,
+      pre,
+      box,
+    };
+  });
+  const tallest = Math.max(...sizes.map((s) => s.height));
+  const total = stacked
+    ? sizes.reduce((sum, s) => sum + s.height + GAP, 0)
+    : tallest;
+  if (total > MAX_HEIGHT) {
+    throw new Error(
+      "This is too long for one image. Turn on Trim or Focus, or show fewer lines",
+    );
+  }
+
+  const panes: Pane[] = [];
+  const runs: Run[] = [];
+  let x = 0;
+  let y = 0;
+  elements.forEach((element, i) => {
+    const size = sizes[i];
+    if (!size) return;
+    const { box, pre, overflow, width } = size;
+    const height = stacked ? size.height : tallest;
+    panes.push({ x, y, width, height });
+    const originX = box.left - x;
+    const originY = box.top - y;
+    const scrolled = pre?.scrollTop ?? 0;
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode as Text;
+      const inside = pre?.contains(node) === true;
+      const after =
+        pre !== null &&
+        !inside &&
+        (pre.compareDocumentPosition(node) &
+          Node.DOCUMENT_POSITION_FOLLOWING) !==
+          0;
+      const shift = inside ? scrolled : after ? overflow : 0;
+      if (node.data.trim() === "" && !inside) continue;
+      runs.push(...textRuns(node, originX, originY - shift));
+    }
+    for (const icon of Array.from(element.querySelectorAll("i"))) {
+      const run = iconRun(icon, originX, originY - overflow);
+      if (run) runs.push(run);
+    }
+    if (stacked) y += height + GAP;
+    else x += width + GAP;
+  });
+
+  const first = elements[0];
+  return {
+    width: Math.max(...panes.map((p) => p.x + p.width)),
+    height: Math.max(...panes.map((p) => p.y + p.height)),
+    radius: first ? parseFloat(getComputedStyle(first).borderRadius) || 0 : 0,
+    panes,
+    runs,
+  };
+}
+
+/**
+ * Caido defines each colour for both schemes, but the page only offers the one
+ * in use. This finds the original definition, to get the other one. It is
+ * `light-dark(a, b)`, or the two switches its build makes from that.
+ */
+function definitionOf(variable: string): string | undefined {
+  const search = (rules: CSSRuleList): string | undefined => {
+    let found: string | undefined;
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSStyleRule && /:root|:host/.test(rule.selectorText))
+        found = rule.style.getPropertyValue(variable).trim() || found;
+      else if (rule instanceof CSSGroupingRule)
+        found = search(rule.cssRules) ?? found;
+    }
+    return found;
+  };
+  let found: string | undefined;
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      found = search(sheet.cssRules) ?? found;
+    } catch {
+      // Style sheets from other sites cannot be read.
+    }
+  }
+  return /light-dark\(|--lightningcss-/.test(found ?? "") ? found : undefined;
+}
+
+/** Caido's own colours for a scheme, even if the other one is on screen. */
+function palette(scheme: Scheme) {
+  const light = scheme === "light";
+  const probe = document.createElement("span");
+  document.body.append(probe);
+  const read = (value: string) => {
+    // "initial" turns a switch on, and an empty value turns it off.
+    probe.style.cssText = `--lightningcss-light: ${light ? "initial" : ""}; --lightningcss-dark: ${light ? "" : "initial"}; color-scheme: ${scheme}; color: ${value}`;
+    return getComputedStyle(probe).color;
+  };
+  /** The fallback keeps light images readable if Caido changes its colours. */
+  const token = (name: string, fallback = "CanvasText") => {
+    const variable = `--color-${name}`;
+    if (scheme === caidoScheme()) return read(`var(${variable})`);
+    const other = definitionOf(variable);
+    return read(other ?? (light ? fallback : `var(${variable})`));
+  };
+  const colors = {
+    // Light images are for printing: white boxes with an outline save ink.
+    paper: read("Canvas"),
+    window: light ? read("Canvas") : token("surface-page"),
+    pane: light ? read("Canvas") : token("surface-raised"),
+    line: light ? token("line-default", "GrayText") : undefined,
+    text: token(light ? "fg-strong" : "fg-default"),
+    muted: token("fg-muted", "GrayText"),
+    dots: ["fg-danger", "fg-warn", "fg-success"].map((name) =>
+      token(name, "GrayText"),
+    ),
+  };
+  probe.remove();
+  return colors;
+}
+
+export function draw(
+  snapshot: Snapshot,
+  { scheme, frame }: Options,
+): HTMLCanvasElement {
+  const colors = palette(scheme);
+  const margin = frame ? 32 : 0;
+  const bar = frame ? 24 : 0;
+  const width = snapshot.width + 2 * GAP;
+  const height = snapshot.height + 2 * GAP + bar;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil((width + 2 * margin) * SCALE);
+  canvas.height = Math.ceil((height + 2 * margin) * SCALE);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("The browser could not create an image");
+  ctx.scale(SCALE, SCALE);
+
+  // White margins, whatever the scheme: that is the colour of a report.
+  ctx.fillStyle = scheme === "light" ? colors.paper : palette("light").paper;
+  ctx.fillRect(0, 0, width + 2 * margin, height + 2 * margin);
+
+  const box = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    radius: number,
+    fill: string,
+  ) => {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    if (colors.line === undefined) return;
+    ctx.strokeStyle = colors.line;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  };
+
+  ctx.translate(margin, margin);
+  if (frame) {
+    if (scheme === "dark") {
+      // The shadow ignores the scale, so it is given in real pixels.
+      ctx.shadowColor = colors.muted;
+      ctx.shadowBlur = 12 * SCALE;
+      ctx.shadowOffsetY = 4 * SCALE;
+    }
+    box(0, 0, width, height, 10, colors.window);
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    colors.dots.forEach((color, i) => {
+      ctx.beginPath();
+      ctx.arc(GAP + 8 + i * 20, GAP + 7, 6, 0, 2 * Math.PI);
+      ctx.fillStyle = color;
+      ctx.fill();
+    });
+  } else {
+    ctx.fillStyle = colors.window;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  ctx.translate(GAP, GAP + bar);
+  for (const pane of snapshot.panes)
+    box(pane.x, pane.y, pane.width, pane.height, snapshot.radius, colors.pane);
+  ctx.textBaseline = "alphabetic";
+  for (const run of snapshot.runs) {
+    ctx.font = run.font;
+    ctx.fillStyle = run.muted ? colors.muted : colors.text;
+    ctx.fillText(run.text, run.x, run.y);
+  }
+  return canvas;
+}
+
+/** The bytes of an image made with `toDataURL`. */
+export const pngBlob = (dataUrl: string) =>
+  new Blob(
+    [
+      Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), (c) =>
+        c.charCodeAt(0),
+      ),
+    ],
+    { type: "image/png" },
+  );
+
+/** Browsers only allow copying images on localhost and over HTTPS. */
+export const canCopyImages = () =>
+  isSecureContext && typeof ClipboardItem !== "undefined";

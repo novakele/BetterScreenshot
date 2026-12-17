@@ -1,0 +1,75 @@
+# BetterScreenshot: guide for AI agents
+
+Caido plugin. Users right-click a request in HTTP History, Search or Replay, choose **Plugins → BetterScreenshot → Take a screenshot**, and get a report-ready PNG of the request and its response. Read `README.md` for what users see. The specification and its decisions are in the maintainer's spec document; the README and this file are the source of truth for the code.
+
+## Rules
+
+- **Users are not experts.** Keep the README a step-by-step guide with current pictures. If you change visible text or layout, retake the images that show it.
+- **This repo is public.** No real hosts, tokens, client data or private addresses in code, tests or images. Use `shop.test` and made-up values.
+- **Caido store policy:** no telemetry, no network calls, no self-update, no loading assets from the internet, no obfuscation. Nothing may suggest that Caido made the plugin.
+- **Do not push a version tag without the maintainer's approval.** It publishes a release that cannot be changed.
+- Independent of Tagvertor on purpose. Code taken from it is copied, not imported.
+
+## Commands
+
+Node 22 or later and pnpm 10.20.0 (`mise install` provides both).
+
+```bash
+pnpm install
+pnpm lint && pnpm typecheck && pnpm test && pnpm build   # same checks as CI
+```
+
+The build writes `dist/plugin_package.zip`.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `packages/shared/src/http.ts` | Splits a message into head and body, decodes UTF-8 (`\xNN` for bad bytes), decompresses gzip/deflate, replaces binary bodies by a note |
+| `packages/backend/src/index.ts` | `getExchange(id)`: reads a stored request and response with `sdk.requests.get` |
+| `packages/frontend/src/commands.ts` | The command, the command palette entry and the three right-click menus |
+| `packages/frontend/src/load.ts` | Turns the right-click context into an `Exchange`, with notes for the user |
+| `packages/frontend/src/focus.ts` | `render()`: what Focus and Trim hide, as pieces with grey markers |
+| `packages/frontend/src/components/ShotWindow.vue` | The window: controls, settings in `sdk.storage`, hidden panes, preview, Copy, Save |
+| `packages/frontend/src/screenshot.ts` | Measures the text of the hidden panes and draws the PNG. Copied from Tagvertor |
+| `caido.config.ts` | Plugin ID, version, author, bundling |
+
+The backend and frontend import the **built** `packages/shared/dist`. Run `pnpm build:shared` after changing shared code.
+
+## How the image is made
+
+The window renders the panes as real HTML in a hidden box teleported to `<body>`, at the chosen width. `screenshot.ts` reads where each character is with DOM ranges and paints the same characters on a canvas at 2×. The preview is that PNG, so the preview is the file. Pixel checks found the letters at the same positions as the browser draws them.
+
+- Columns: the `pre` is `calc(N + 0.5ch)` wide. Never use a percentage as a limit inside a `fit-content` box: the browser ignores it when sizing, and boxes become as wide as the unwrapped text.
+- `definitionOf` in `screenshot.ts` reads Caido's style sheet to get the colours of the scheme not on screen. After a Caido upgrade, check both schemes.
+- Images over 8,000 CSS pixels high are refused with a message.
+
+## Caido behaviour to know
+
+Seen on Caido 0.60.1 with SDK 0.57.
+
+- Right-click items from plugins sit under **Plugins → <plugin name>**, three levels deep.
+- Menu types: `RequestRow` (History and Search rows, gives IDs), `Request` (the request pane, raw text, an ID only once sent), `Response` (raw response and the request's ID).
+- In Replay, the request pane's context has no ID; `load.ts` reads the session's active entry (`activeReplayEntryBySession`) to find the last sent request.
+- Caido stores responses already decompressed and de-chunked. `http.ts` still handles both, for safety.
+- Reinstalling the same version through GraphQL fails with `PERMISSION_DENIED`: uninstall first.
+- Copying an image needs a secure page: `localhost`, HTTPS or the desktop app. Over plain HTTP, the browser's own **Copy image** on the preview works.
+
+## Test in a real Caido
+
+1. Install `dist/plugin_package.zip`.
+2. Run a local server that returns: a redirect with `Set-Cookie`, JSON, a gzip page, a chunked gzip page, an image, a 120-line page and a 3,000-line page.
+3. Check from HTTP History, Search, both Replay panes (before and after sending, and with unsent edits) and the command palette. Check every control, the "too long" message, and that settings survive a restart.
+
+Tested on Linux only so far.
+
+## Release
+
+Forgejo (`git.breakme.ca/reparationlanglois/BetterScreenshot`) is the source. It mirrors to GitHub (`novakele/BetterScreenshot`), where the Caido store reads releases. **Never commit, merge or tag on GitHub:** the mirror overwrites it.
+
+1. Set the same version in `caido.config.ts` and `package.json`.
+2. Add a `## [x.y.z]` section to `CHANGELOG.md`. It becomes the release notes.
+3. Push `main` to Forgejo and wait for **Validate** on GitHub.
+4. With approval, push the tag `x.y.z` (no `v`) to Forgejo.
+
+GitHub's `release.yml` builds, signs with the `PRIVATE_KEY` secret and publishes `plugin_package.zip` and its `.sig`. Releases are immutable. The plugin ID `betterscreenshot` and the signing key must never change.
