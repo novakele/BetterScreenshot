@@ -3,7 +3,15 @@ import Button from "primevue/button";
 import type { Exchange } from "shared";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
-import { type Choices, type Part, render, type Rendered } from "@/focus";
+import {
+  type Choice,
+  type Choices,
+  type Mode,
+  type Part,
+  render,
+  type Rendered,
+  toRows,
+} from "@/focus";
 import {
   caidoScheme,
   canCopyImages,
@@ -27,11 +35,12 @@ type Stored = {
   show?: Show;
   layout?: Layout;
   focus?: boolean;
-  choices?: Choices;
+  choices?: Record<string, unknown>;
   /** 0 means no wrapping. */
   columns?: number;
   trim?: boolean;
   lines?: number;
+  numbers?: boolean;
   frame?: boolean;
 };
 const stored = (sdk.storage.get() ?? {}) as Stored;
@@ -39,26 +48,41 @@ const stored = (sdk.storage.get() ?? {}) as Stored;
 const show = ref<Show>(stored.show ?? "both");
 const layout = ref<Layout>(stored.layout ?? "stacked");
 const focused = ref(stored.focus ?? true);
-const choices = ref<Choices>({ ...stored.choices });
+/** Version 0.1.0 saved true or false: keep those choices. */
+const upgrade = (saved: Record<string, unknown> | undefined): Choices =>
+  Object.fromEntries(
+    Object.entries(saved ?? {}).flatMap(([key, value]): [string, Mode][] => {
+      if (value === true) return [[key, "show"]];
+      if (value === false) return [[key, "hide"]];
+      return value === "show" || value === "shorten" || value === "hide"
+        ? [[key, value]]
+        : [];
+    }),
+  );
+const choices = ref<Choices>(upgrade(stored.choices));
 const columns = ref(stored.columns ?? 120);
 const trim = ref(stored.trim ?? true);
 const lines = ref(stored.lines ?? 30);
 const frame = ref(stored.frame ?? true);
+const numbers = ref(stored.numbers ?? true);
 // Always starts like Caido, so a choice made for one report is not kept.
 const scheme = ref<Scheme>(caidoScheme());
 const choosing = ref(false);
 
-watch([show, layout, focused, choices, columns, trim, lines, frame], () =>
-  sdk.storage.set({
-    show: show.value,
-    layout: layout.value,
-    focus: focused.value,
-    choices: { ...choices.value },
-    columns: columns.value,
-    trim: trim.value,
-    lines: lines.value,
-    frame: frame.value,
-  } satisfies Stored),
+watch(
+  [show, layout, focused, choices, columns, trim, lines, numbers, frame],
+  () =>
+    sdk.storage.set({
+      show: show.value,
+      layout: layout.value,
+      focus: focused.value,
+      choices: { ...choices.value },
+      columns: columns.value,
+      trim: trim.value,
+      lines: lines.value,
+      numbers: numbers.value,
+      frame: frame.value,
+    } satisfies Stored),
 );
 
 const SHOWS = [
@@ -108,16 +132,66 @@ const rendered = computed(() => {
     });
   return parts;
 });
-const toggle = (key: string, shown: boolean, automatic: boolean) => {
+const MODES: { id: Mode; label: string }[] = [
+  { id: "show", label: "Show" },
+  { id: "shorten", label: "Shorten" },
+  { id: "hide", label: "Hide" },
+];
+const setMode = ({ key, automatic }: Choice, mode: Mode) => {
   const { [key]: _, ...others } = choices.value;
   // Only remember what differs from the automatic choice.
-  choices.value = !shown === automatic ? others : { ...others, [key]: !shown };
+  choices.value = mode === automatic ? others : { ...others, [key]: mode };
 };
+const filter = ref("");
+/** Every part once, in groups: the request, the response, then parameters. */
+const groups = computed(() => {
+  const all = rendered.value.flatMap(({ result }) => result.choices);
+  const wanted = filter.value.trim().toLowerCase();
+  const unique = all.filter(
+    (c, i) =>
+      all.findIndex((o) => o.key === c.key) === i &&
+      (wanted === "" || c.label.toLowerCase().includes(wanted)),
+  );
+  return [
+    {
+      title: "Request headers",
+      items: unique.filter((c) => c.part === "request" && c.kind === "header"),
+    },
+    {
+      title: "Request cookies",
+      items: unique.filter((c) => c.part === "request" && c.kind === "cookie"),
+    },
+    {
+      title: "Response headers",
+      items: unique.filter((c) => c.part === "response" && c.kind === "header"),
+    },
+    {
+      title: "Response cookies",
+      items: unique.filter((c) => c.part === "response" && c.kind === "cookie"),
+    },
+    {
+      title: "Parameters and JSON keys, in the request and the response",
+      items: unique.filter((c) => c.kind === "param"),
+    },
+  ].filter((g) => g.items.length > 0);
+});
 
 /** Half a column more, so that rounding never wraps one character early. */
 const limit = computed(() =>
   columns.value === 0 ? undefined : `calc(${columns.value + 0.5}ch)`,
 );
+/** Each pane as lines, with room for the largest line number. */
+const panesData = computed(() => {
+  const panes = rendered.value.map(({ part, title, result }) => ({
+    part,
+    title,
+    rows: toRows(result.pieces),
+  }));
+  // One width for both panes, so their text starts at the same place.
+  const numbers = panes.flatMap((p) => p.rows.map((r) => r.number ?? 0));
+  const gutter = { width: `${String(Math.max(1, ...numbers)).length}ch` };
+  return panes.map((pane) => ({ ...pane, gutter }));
+});
 const textStyle = computed(() =>
   layout.value === "side" || limit.value === undefined
     ? { width: "fit-content", maxWidth: limit.value }
@@ -145,14 +219,18 @@ const redraw = async () => {
   if (turn !== drawing || !panes.value) return;
   try {
     const options = { scheme: scheme.value, frame: frame.value };
-    image.value = draw(capture(panes.value), options).toDataURL("image/png");
+    // Vue does not keep refs from a v-for in list order: use the page order.
+    const ordered = [...panes.value].sort((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    );
+    image.value = draw(capture(ordered), options).toDataURL("image/png");
     problem.value = undefined;
   } catch (err) {
     image.value = undefined;
     problem.value = err instanceof Error ? err.message : String(err);
   }
 };
-watch([rendered, layout, columns, scheme, frame], redraw, {
+watch([rendered, layout, columns, numbers, scheme, frame], redraw, {
   immediate: true,
   deep: true,
 });
@@ -244,10 +322,10 @@ const toggleClass = (on: boolean) =>
         class="px-2 py-1 rounded cursor-pointer"
         :class="toggleClass(choosing)"
         :aria-expanded="choosing"
-        data-testid="headers"
+        data-testid="parts-button"
         @click="choosing = !choosing"
       >
-        <i class="fas fa-list-check"></i> Headers
+        <i class="fas fa-list-check"></i> Parts
       </button>
       <label
         class="flex items-center gap-1"
@@ -283,15 +361,29 @@ const toggleClass = (on: boolean) =>
         />
         lines
       </label>
+      <label class="flex items-center gap-1 cursor-pointer">
+        <input v-model="numbers" type="checkbox" data-testid="numbers" />
+        Line numbers
+      </label>
     </div>
 
     <div
       v-if="focused && choosing"
       class="p-2 rounded bg-surface-raised flex flex-col gap-2"
-      data-testid="header-choices"
+      data-testid="parts"
     >
-      <span class="text-fg-muted">
-        Headers and cookies to show. Your choices also apply to other requests.
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="flex-1 text-fg-muted">
+          Show, shorten or hide each part. Your choices are remembered by name
+          for the next screenshots.
+        </span>
+        <input
+          v-model="filter"
+          type="search"
+          placeholder="Filter"
+          class="w-40 px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
+          data-testid="parts-filter"
+        />
         <button
           type="button"
           class="underline cursor-pointer"
@@ -300,26 +392,42 @@ const toggleClass = (on: boolean) =>
         >
           Reset
         </button>
-      </span>
-      <div
-        v-for="part in rendered"
-        :key="part.part"
-        class="flex flex-wrap gap-x-4 gap-y-1 max-h-32 overflow-auto"
-      >
-        <strong class="w-20">{{ part.title }}</strong>
-        <label
-          v-for="choice in part.result.choices"
-          :key="choice.key"
-          class="flex items-center gap-1 cursor-pointer font-mono"
-        >
-          <input
-            type="checkbox"
-            :checked="choice.shown"
-            @change="toggle(choice.key, choice.shown, choice.automatic)"
-          />
-          {{ choice.label }}
-        </label>
-        <span v-if="part.result.choices.length === 0">No headers.</span>
+      </div>
+      <div class="max-h-64 overflow-auto flex flex-col gap-2">
+        <div v-for="group in groups" :key="group.title" class="flex flex-col">
+          <strong class="text-caption text-fg-muted">{{ group.title }}</strong>
+          <div
+            v-for="item in group.items"
+            :key="item.key"
+            class="flex items-center gap-2 px-1 rounded hover:bg-surface-hover"
+            :data-testid="`part-${item.key}`"
+          >
+            <span
+              class="flex-1 min-w-0 truncate font-mono"
+              :title="item.label"
+              >{{ item.label }}</span
+            >
+            <div
+              class="flex gap-1 shrink-0"
+              role="group"
+              :aria-label="item.label"
+            >
+              <button
+                v-for="mode in MODES"
+                :key="mode.id"
+                type="button"
+                class="px-2 rounded cursor-pointer text-caption"
+                :class="toggleClass(item.mode === mode.id)"
+                :aria-pressed="item.mode === mode.id"
+                :data-testid="`mode-${mode.id}`"
+                @click="setMode(item, mode.id)"
+              >
+                {{ mode.label }}
+              </button>
+            </div>
+          </div>
+        </div>
+        <span v-if="groups.length === 0">Nothing to choose.</span>
       </div>
     </div>
 
@@ -400,21 +508,31 @@ const toggleClass = (on: boolean) =>
         aria-hidden="true"
       >
         <div
-          v-for="part in rendered"
+          v-for="part in panesData"
           :key="part.part"
           ref="panes"
           class="min-w-0 flex flex-col gap-2 p-3 rounded bg-surface-raised"
           :class="{ 'self-stretch': layout === 'stacked' && columns === 0 }"
         >
           <strong>{{ part.title }}</strong>
-          <pre
-            class="font-mono text-body whitespace-pre-wrap break-all"
-            :style="textStyle"
-          ><span
-              v-for="(piece, i) in part.result.pieces"
-              :key="i"
-              :class="{ 'text-fg-muted italic': piece.marker }"
-            >{{ piece.text }}</span></pre>
+          <div class="font-mono text-body">
+            <div v-for="(row, r) in part.rows" :key="r" class="flex gap-3">
+              <span
+                v-if="numbers"
+                class="shrink-0 text-right text-fg-muted"
+                :style="part.gutter"
+                >{{ row.number ?? "" }}</span><span
+                class="whitespace-pre-wrap break-all"
+                :style="textStyle"
+                ><span
+                  v-for="(piece, i) in row.pieces"
+                  :key="i"
+                  :class="{ 'text-fg-muted italic': piece.marker }"
+                  >{{ piece.text }}</span
+                ><template v-if="row.pieces.length === 0">&#32;</template></span
+              >
+            </div>
+          </div>
         </div>
       </div>
     </Teleport>

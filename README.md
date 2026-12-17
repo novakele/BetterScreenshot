@@ -33,7 +33,7 @@ BetterScreenshot has no page of its own. It adds **Take a screenshot** to the ri
 
 This is the saved image:
 
-![A request and its response, with hidden headers marked in grey](docs/images/example.png)
+![A request and its response, with line numbers, hidden headers and a shortened ViewState marked in grey](docs/images/example.png)
 
 You can also open the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) in Replay and run **Take a screenshot**.
 
@@ -46,11 +46,12 @@ You can also open the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) in Replay a
 |---|---|
 | **Both**, **Request**, **Response** | What the image shows |
 | **Stacked**, **Side by side** | Request above the response, or next to it |
-| **Focus** | Hides headers, cookies and long values that a finding rarely needs. On by default |
-| **Headers** | Tick the headers and cookies to show, for the request and the response. Your choices also apply to the next requests. **Reset** goes back to the defaults |
+| **Focus** | Hides headers and cookies that a finding rarely needs, and shortens long values in the request and the response. On by default |
+| **Parts** | Lists every header, cookie, parameter and JSON key. Choose **Show**, **Shorten** or **Hide** for each one. Choices are remembered by name for the next screenshots: set `__VIEWSTATE` to Hide once and it is hidden everywhere, even when the response repeats it. **Filter** finds a part by name, **Reset** goes back to the defaults |
 | **Columns** | Wraps the text after this many characters: 120 by default. Empty: no wrapping. The text size never changes |
 | **Trim response to N lines** | Keeps the first lines of the response body (30 by default) and says how many were left out |
 | **Dark**, **Light** | Caido's dark colours, or dark text on white, which saves ink when printing |
+| **Line numbers** | Numbers each line as it is in the original. When lines are hidden, the numbers jump, so readers can see that something is missing. On by default |
 | **Frame** | A window frame and margin around the image. Turn it off if your report adds its own border |
 
 Caido remembers your choices, except the colours, which start like Caido every time.
@@ -61,15 +62,16 @@ Everything happens inside Caido. BetterScreenshot sends nothing anywhere and loa
 
 ## Focus: what is hidden
 
-Each hidden part leaves a marker in grey italics, such as `[13 headers hidden]`, so readers know something was left out.
+Each hidden part leaves a marker in grey italics, such as `[13 headers hidden]` or `[4,252 characters hidden]`, so readers know something was left out. With line numbers on, the numbers skip the hidden lines.
 
 | Part | Kept by default | Hidden by default |
 |---|---|---|
 | Request | First line, `Host`, `Content-Type`, `Authorization` | Other headers and every cookie |
 | Response | Status line, `Location`, `Content-Type`, `Content-Length` | Other headers, including `Set-Cookie` |
+| Both | Short parameter and JSON values | Values over 64 characters, such as a ViewState or a token, are shortened |
 | Request values | Short values | Values over 64 characters in the query and the body, such as `__VIEWSTATE`, are shortened |
 
-Use **Headers** to show a hidden header or a cookie such as your session, or to hide one that is kept.
+Use **Parts** to show a hidden header or a cookie such as your session, to hide one that is kept, or to shorten a value: for example, keep the name of a session cookie and hide its value.
 
 Bodies are made readable when they can be:
 

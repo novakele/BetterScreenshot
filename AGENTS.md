@@ -29,7 +29,7 @@ The build writes `dist/plugin_package.zip`.
 | `packages/backend/src/index.ts` | `getExchange(id)`: reads a stored request and response with `sdk.requests.get` |
 | `packages/frontend/src/commands.ts` | The command, the command palette entry and the three right-click menus |
 | `packages/frontend/src/load.ts` | Turns the right-click context into an `Exchange`, with notes for the user |
-| `packages/frontend/src/focus.ts` | `render()`: what Focus and Trim hide, as pieces with grey markers |
+| `packages/frontend/src/focus.ts` | `render()`: what Focus, Parts and Trim hide, as pieces with grey markers. Pieces carry the line breaks of the original they stand for, so `toRows()` can number lines as in the original |
 | `packages/frontend/src/components/ShotWindow.vue` | The window: controls, settings in `sdk.storage`, hidden panes, preview, Copy, Save |
 | `packages/frontend/src/screenshot.ts` | Measures the text of the hidden panes and draws the PNG. Copied from Tagvertor |
 | `caido.config.ts` | Plugin ID, version, author, bundling |
@@ -40,9 +40,11 @@ The backend and frontend import the **built** `packages/shared/dist`. Run `pnpm 
 
 The window renders the panes as real HTML in a hidden box teleported to `<body>`, at the chosen width. `screenshot.ts` reads where each character is with DOM ranges and paints the same characters on a canvas at 2×. The preview is that PNG, so the preview is the file. Pixel checks found the letters at the same positions as the browser draws them.
 
-- Columns: the `pre` is `calc(N + 0.5ch)` wide. Never use a percentage as a limit inside a `fit-content` box: the browser ignores it when sizing, and boxes become as wide as the unwrapped text.
+- Columns: the text of each line is `calc(N + 0.5ch)` wide. Never use a percentage as a limit inside a `fit-content` box: the browser ignores it when sizing, and boxes become as wide as the unwrapped text.
 - `definitionOf` in `screenshot.ts` reads Caido's style sheet to get the colours of the scheme not on screen. After a Caido upgrade, check both schemes.
 - Images over 8,000 CSS pixels high are refused with a message.
+- Parts are keyed by name: `request:header:x`, `request:cookie:x`, `response:header:x`, `response:cookie:x`, and `param:x` for query, form and JSON names, which applies to both messages. Only choices that differ from the automatic one are stored. Version 0.1.0 stored `true`/`false`; `upgrade()` in `ShotWindow.vue` reads both.
+- Line numbers: any piece that hides or adds line breaks must say how many original breaks it stands for (`lines`), or the numbers after it are wrong. `Builder.skip()` and `Builder.added()` exist for that.
 
 ## Caido behaviour to know
 

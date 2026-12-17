@@ -1,10 +1,10 @@
 import { messageFromText } from "shared";
 import { describe, expect, it } from "vitest";
 
-import { type Options, type Piece, render } from "../src/focus";
+import { type Options, type Piece, render, toRows } from "../src/focus";
 
 const text = (pieces: Piece[]) =>
-  pieces.map((p) => (p.marker ? `{${p.text}}` : p.text)).join("");
+  pieces.map((p) => (p.marker && p.text !== "" ? `{${p.text}}` : p.text)).join("");
 const on: Options = { focus: true, choices: {}, lines: 0 };
 const off: Options = { focus: false, choices: {}, lines: 0 };
 
@@ -51,24 +51,27 @@ describe("render with Focus", () => {
         "state={[80 characters hidden]}&user=admin",
       ].join("\r\n"),
     );
-    expect(choices.map((c) => [c.key, c.shown])).toEqual([
-      ["request:header:host", true],
-      ["request:header:user-agent", false],
-      ["request:cookie:a", false],
-      ["request:cookie:sess", false],
-      ["request:cookie:c", false],
-      ["request:header:content-type", true],
-      ["request:header:accept", false],
+    expect(choices.map((c) => [c.key, c.mode])).toEqual([
+      ["request:header:host", "show"],
+      ["request:header:user-agent", "hide"],
+      ["request:cookie:a", "hide"],
+      ["request:cookie:sess", "hide"],
+      ["request:cookie:c", "hide"],
+      ["request:header:content-type", "show"],
+      ["request:header:accept", "hide"],
+      ["param:next", "show"],
+      ["param:state", "shorten"],
+      ["param:user", "show"],
     ]);
   });
   it("shows picked cookies and counts the others", () => {
-    const options = { ...on, choices: { "request:cookie:sess": true } };
+    const options = { ...on, choices: { "request:cookie:sess": "show" as const } };
     const shown = text(render(messageFromText(REQUEST), "request", options).pieces);
     expect(shown).toContain("Cookie: sess=abc; {[2 cookies hidden]}\r\n");
     expect(shown).toContain("{[2 headers hidden]}");
   });
   it("lets the user hide an automatic header", () => {
-    const options = { ...on, choices: { "request:header:host": false } };
+    const options = { ...on, choices: { "request:header:host": "hide" as const } };
     expect(text(render(messageFromText(REQUEST), "request", options).pieces)).not.toContain("Host:");
   });
   it("keeps the important response headers and hides cookies", () => {
@@ -85,13 +88,13 @@ describe("render with Focus", () => {
       ].join("\r\n"),
     );
     expect(choices.filter((c) => c.key.includes("cookie")).map((c) => c.label)).toEqual([
-      "Set-Cookie sess",
-      "Set-Cookie track",
+      "sess",
+      "track",
     ]);
   });
-  it("does not shorten response bodies", () => {
+  it("shortens long values in response bodies too", () => {
     const long = RESPONSE.replace("line 1", "x".repeat(100));
-    expect(text(render(messageFromText(long), "response", on).pieces)).toContain("x".repeat(100));
+    expect(text(render(messageFromText(long), "response", on).pieces)).toContain("{[100 characters hidden]}");
   });
   it("leaves no empty line at the end", () => {
     const raw = "HTTP/1.1 204 No Content\r\nServer: x\r\n\r\n";
@@ -126,7 +129,7 @@ describe("trimming the response body", () => {
   it("cuts a very long line too", () => {
     const raw = `HTTP/1.1 200 OK\r\n\r\n${"y".repeat(1000)}`;
     const { pieces } = render(messageFromText(raw), "response", { ...off, lines: 2 });
-    expect(text(pieces)).toBe(`HTTP/1.1 200 OK\r\n\r\n${"y".repeat(400)}\r\n{[600 more characters hidden]}`);
+    expect(text(pieces)).toBe(`HTTP/1.1 200 OK\r\n\r\n${"y".repeat(400)}\n{[600 more characters hidden]}`);
   });
   it("never trims the request", () => {
     const { pieces } = render(messageFromText(REQUEST), "request", { ...off, lines: 1 });
@@ -141,6 +144,90 @@ describe("notes", () => {
   });
   it("says when the message was cut", () => {
     const m = { head: "HTTP/1.1 200 OK\r\n", separator: "\r\n", body: "abc", cut: true };
-    expect(text(render(m, "response", off).pieces)).toBe("HTTP/1.1 200 OK\r\n\r\nabc{\r\n[cut: too long to show]}");
+    expect(text(render(m, "response", off).pieces)).toBe("HTTP/1.1 200 OK\r\n\r\nabc\r\n{[cut: too long to show]}");
+  });
+});
+
+describe("parts", () => {
+  const VS = "A".repeat(80);
+  const FORM = `POST /p?id=7 HTTP/1.1\r\nHost: a\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n__VIEWSTATE=${VS}&a=1&b=2&user=admin`;
+  const run = (choices: Options["choices"], raw = FORM, part: "request" | "response" = "request") =>
+    text(render(messageFromText(raw), part, { ...on, choices }).pieces);
+
+  it("shortens, hides or shows a parameter by name", () => {
+    expect(run({ "param:a": "shorten" })).toContain("a={[1 character hidden]}&b=2");
+    expect(run({ "param:a": "hide" })).toContain("{[80 characters hidden]}&{[1 parameter hidden]}&b=2&user=admin");
+    expect(run({ "param:__viewstate": "show" })).toContain(`__VIEWSTATE=${VS}&a=1`);
+  });
+  it("counts hidden neighbours once", () => {
+    expect(run({ "param:a": "hide", "param:b": "hide" })).toContain("&{[2 parameters hidden]}&user=admin");
+  });
+  it("applies to the query", () => {
+    expect(run({ "param:id": "shorten" })).toContain("POST /p?id={[1 character hidden]} HTTP/1.1");
+  });
+  it("finds the parameter in a response that quotes the request", () => {
+    const echo = `HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{"body": "__VIEWSTATE=${VS.slice(0, 10)}&user=admin"}`;
+    expect(run({ "param:__viewstate": "shorten" }, echo, "response")).toContain('"body": "__VIEWSTATE={[10 characters hidden]}&user=admin"');
+  });
+  it("shortens and hides JSON keys, strings and objects", () => {
+    const json = 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\n  "token": "abcdef",\n  "user": {"id": 1, "roles": ["a", "b"]},\n  "ok": true\n}';
+    expect(run({ "param:token": "shorten" }, json, "response")).toContain('"token": "{[6 characters hidden]}",');
+    expect(run({ "param:user": "shorten" }, json, "response")).toContain(`"user": {[${'{"id": 1, "roles": ["a", "b"]}'.length} characters hidden]},`);
+    expect(run({ "param:user": "hide" }, json, "response")).toContain('"token": "abcdef",\n  {[1 parameter hidden]}\n  "ok": true');
+  });
+  it("lists JSON keys and form fields with their automatic choice", () => {
+    const json = `HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{"short": "x", "long": "${"y".repeat(70)}"}`;
+    const { choices } = render(messageFromText(json), "response", on);
+    expect(choices.filter((c) => c.kind === "param").map((c) => [c.label, c.automatic])).toEqual([
+      ["short", "show"],
+      ["long", "shorten"],
+    ]);
+  });
+  it("shortens a header or a cookie value", () => {
+    expect(run({ "request:header:content-type": "shorten" })).toContain("Content-Type: {[33 characters hidden]}");
+    const raw = "GET / HTTP/1.1\r\nHost: a\r\nCookie: s=secret; t=1\r\n\r\n";
+    expect(run({ "request:cookie:s": "shorten" }, raw)).toContain("Cookie: s={[6 characters hidden]}; {[1 cookie hidden]}");
+  });
+  it("ignores choices without Focus", () => {
+    const shown = text(render(messageFromText(FORM), "request", { ...off, choices: { "param:a": "hide" } }).pieces);
+    expect(shown).toBe(FORM);
+  });
+});
+
+describe("line numbers", () => {
+  const numbers = (raw: string, options: Options, part: "request" | "response" = "request") =>
+    toRows(render(messageFromText(raw), part, options).pieces).map(
+      (r) => `${r.number ?? "-"} ${r.pieces.map((p) => (p.marker ? `{${p.text}}` : p.text)).join("")}`,
+    );
+  it("numbers every line as in the original", () => {
+    expect(numbers("GET / HTTP/1.1\r\nHost: a\r\n\r\nbody", off)).toEqual([
+      "1 GET / HTTP/1.1",
+      "2 Host: a",
+      "3 ",
+      "4 body",
+    ]);
+  });
+  it("jumps over hidden headers, and leaves markers unnumbered", () => {
+    expect(numbers(REQUEST, on)).toEqual([
+      "1 POST /login?next=%2Fadmin HTTP/1.1",
+      "2 Host: shop.test",
+      "5 Content-Type: application/x-www-form-urlencoded",
+      "- {[3 headers hidden]}",
+      "7 ",
+      "8 state={[80 characters hidden]}&user=admin",
+    ]);
+  });
+  it("jumps over hidden JSON lines", () => {
+    const json = 'HTTP/1.1 200 OK\r\n\r\n{\n  "a": {\n    "b": 1\n  },\n  "c": 2\n}';
+    expect(numbers(json, { ...on, choices: { "param:a": "hide" } }, "response").slice(2)).toEqual([
+      "3 {",
+      "4   {[1 parameter hidden]}",
+      "7   \"c\": 2",
+      "8 }",
+    ]);
+  });
+  it("leaves the trimmed tail unnumbered", () => {
+    const rows = numbers(RESPONSE, { ...off, lines: 2 }, "response");
+    expect(rows.slice(-3)).toEqual(["9 line 1", "10 line 2", "- {[2 more lines hidden]}"]);
   });
 });
