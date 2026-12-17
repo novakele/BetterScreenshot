@@ -8,6 +8,7 @@ First version.
 - Request, response, or both, stacked or side by side
 - **Focus** hides headers and cookies, and shortens long values in the request and the response
 - **Parts**: Show, Shorten or Hide each header, cookie, parameter and JSON key, remembered by name
+- **Redact** replaces secrets by `[redacted]`, without their length, even with Focus off. Authorization headers and names such as `password`, `access_token` or `ASP.NET_SessionId` are redacted by default
 - **Line numbers** from the original, which jump over hidden lines
 - The request is always drawn before the response
 - **Columns** wraps at 120 characters, or any number you choose

@@ -44,6 +44,7 @@ The window renders the panes as real HTML in a hidden box teleported to `<body>`
 - `definitionOf` in `screenshot.ts` reads Caido's style sheet to get the colours of the scheme not on screen. After a Caido upgrade, check both schemes.
 - Images over 8,000 CSS pixels high are refused with a message.
 - Parts are keyed by name: `request:header:x`, `request:cookie:x`, `response:header:x`, `response:cookie:x`, and `param:x` for query, form and JSON names, which applies to both messages. Only choices that differ from the automatic one are stored. Version 0.1.0 stored `true`/`false`; `upgrade()` in `ShotWindow.vue` reads both.
+- Redact is the only choice that applies with Focus off: it is for safety, Focus is for room. `isSecret()` guesses from the words of a name; keep its tests up to date when you change the word lists. The marker never says the length.
 - Line numbers: any piece that hides or adds line breaks must say how many original breaks it stands for (`lines`), or the numbers after it are wrong. `Builder.skip()` and `Builder.added()` exist for that.
 
 ## Caido behaviour to know

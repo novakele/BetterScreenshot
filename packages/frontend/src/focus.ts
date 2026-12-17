@@ -17,9 +17,9 @@ const breaks = (text: string) => (text.match(/\n/g) ?? []).length;
 const natural = (p: Piece) =>
   p.lines === undefined || p.lines === breaks(p.text);
 export type Part = "request" | "response";
-export type Mode = "show" | "shorten" | "hide";
+export type Mode = "show" | "shorten" | "redact" | "hide";
 export type Kind = "header" | "cookie" | "param";
-/** A header, cookie or parameter the user can show, shorten or hide. */
+/** A header, cookie or parameter the user can show, shorten, redact or hide. */
 export type Choice = {
   key: string;
   label: string;
@@ -41,7 +41,7 @@ export type Rendered = { pieces: Piece[]; choices: Choice[] };
 
 /** Headers that usually matter in a finding. */
 const KEEP: Record<Part, string[]> = {
-  request: ["host", "content-type", "authorization"],
+  request: ["host", "content-type"],
   response: ["content-type", "location", "content-length"],
 };
 
@@ -56,9 +56,74 @@ const MAX_PARAMS = 300;
 const count = (n: number, one: string, many = `${one}s`) =>
   `[${n.toLocaleString("en-US")} ${n === 1 ? one : many} hidden]`;
 const characters = (n: number) => count(n, "character");
+/** Says a secret was there, without its length. */
+export const REDACTED = "[redacted]";
+
+const SECRET_WORDS = new Set([
+  "pass",
+  "passwd",
+  "password",
+  "passphrase",
+  "pwd",
+  "secret",
+  "token",
+  "session",
+  "sess",
+  "sessid",
+  "phpsessid",
+  "jsessionid",
+  "sid",
+  "sessionid",
+  "auth",
+  "authorization",
+  "credential",
+  "credentials",
+  "otp",
+  "jwt",
+  "bearer",
+  "apikey",
+  "privatekey",
+  "signature",
+  "sig",
+]);
+/** Words that describe a secret without being one, such as `token_type`. */
+const ABOUT = new Set([
+  "type",
+  "expires",
+  "expiry",
+  "exp",
+  "length",
+  "len",
+  "name",
+  "id",
+]);
+/**
+ * Names that usually hold a secret: `password`, `access_token`, `apiKey`,
+ * `ASP.NET_SessionId`, `X-Auth-Token`. A guess: users can change it.
+ */
+export function isSecret(name: string): boolean {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const last = words[words.length - 1] ?? "";
+  // `sessionid` and `session_id` are secrets; `token_type` is not.
+  if (last === "id" && words.at(-2) === "session") return true;
+  if (ABOUT.has(last)) return false;
+  return words.some(
+    (w, i) =>
+      SECRET_WORDS.has(w) ||
+      (w === "api" && words[i + 1] === "key") ||
+      (w === "private" && words[i + 1] === "key") ||
+      (w === "client" && words[i + 1] === "secret"),
+  );
+}
+/** Redact these headers' values even though their names do not say so. */
+const SECRET_HEADERS = ["authorization", "proxy-authorization", "x-api-key"];
 
 /** `name=value` in a query, a form, or text that quotes one. */
-const FORM_PAIR = /(^|[?&;\s"'])([^\s=&?;"'<>]{1,100})=([^&\s"'<>]*)/g;
+const FORM_PAIR = /(^|[?&;\s"'])([^\s=&?;"'<>]{1,100})=([^&;\s"'<>]*)/g;
 /** `"name":` in JSON. */
 const JSON_KEY = /"((?:[^"\\\r\n]|\\.){1,100})"\s*:\s*/g;
 
@@ -221,6 +286,8 @@ function applyParams(
     const value = text.slice(edit.valueFrom, edit.valueTo);
     if (edit.mode === "shorten" && value.length > 0)
       out.add(characters(value.length), true, false, breaks(value));
+    else if (edit.mode === "redact" && value.length > 0)
+      out.add(REDACTED, true, false, breaks(value));
     else out.add(value, false, true);
     out.add(text.slice(edit.valueTo, edit.to), false, true);
     at = edit.to;
@@ -319,9 +386,16 @@ export function render(
     const mode = choices[key] ?? automatic;
     if (!list.some((c) => c.key === key))
       list.push({ key, label, kind, part, mode, automatic });
+    // Redact is for safety, not to save room: it applies without Focus too.
+    if (mode === "redact") return mode;
     return focus ? mode : "show";
   };
-  const paramMode = (name: string) => choices[`param:${name.toLowerCase()}`];
+  const paramMode = (name: string): Mode | undefined => {
+    const mode =
+      choices[`param:${name.toLowerCase()}`] ??
+      (isSecret(name) ? "redact" : undefined);
+    return focus || mode === "redact" ? mode : undefined;
+  };
 
   const [first = "", ...rest] = lines(message.head);
   const query = first.indexOf("?");
@@ -330,11 +404,10 @@ export function render(
     const target = first.slice(query, first.search(/ HTTP\/|\r?\n|$/));
     findParams(target, false, true, params);
   }
-  if (focus && part === "request" && query !== -1) {
+  if (part === "request" && query !== -1) {
     out.add(first.slice(0, query));
-    out.addAll(
-      eachPlain(applyParams(first.slice(query), paramMode), shortenLong),
-    );
+    const target = applyParams(first.slice(query), paramMode);
+    out.addAll(focus ? eachPlain(target, shortenLong) : target);
   } else out.add(first);
 
   let hiddenHeaders = 0;
@@ -358,15 +431,17 @@ export function render(
           `request:cookie:${cookieName.toLowerCase()}`,
           cookieName,
           "cookie",
-          "hide",
+          isSecret(cookieName) ? "redact" : "hide",
         );
         if (mode === "hide") continue;
         const eq = cookie.indexOf("=") + 1;
+        const hidden =
+          mode === "shorten" ? characters(cookie.length - eq) : REDACTED;
         kept.push(
-          mode === "shorten" && eq > 0 && cookie.length > eq
+          mode !== "show" && eq > 0 && cookie.length > eq
             ? [
                 { text: cookie.slice(0, eq), marker: false },
-                { text: characters(cookie.length - eq), marker: true },
+                { text: hidden, marker: true },
               ]
             : [{ text: cookie, marker: false }],
         );
@@ -396,22 +471,45 @@ export function render(
         `response:cookie:${cookie.toLowerCase()}`,
         cookie,
         "cookie",
-        "hide",
+        isSecret(cookie) ? "redact" : "hide",
       );
       keepFrom = colon + value.indexOf("=") + 1;
+      if (mode === "redact") {
+        // Keep the attributes: Secure and HttpOnly are often the finding.
+        const valueEnd = line.indexOf(";", keepFrom);
+        const stop = valueEnd === -1 ? line.length - end.length : valueEnd;
+        out.add(line.slice(0, keepFrom));
+        if (stop > keepFrom) out.add(REDACTED, true);
+        out.add(line.slice(stop));
+        continue;
+      }
     } else
       mode = choose(
         `${part}:header:${lower}`,
         name,
         "header",
-        KEEP[part].includes(lower) ? "show" : "hide",
+        SECRET_HEADERS.includes(lower) || isSecret(name)
+          ? "redact"
+          : KEEP[part].includes(lower)
+            ? "show"
+            : "hide",
       );
     if (mode === "hide") {
       hiddenHeaders++;
       out.skip(breaks(line));
       continue;
     }
-    if (mode === "shorten") {
+    if (mode === "redact") {
+      // Keep the scheme: `Bearer [redacted]` says what kind of secret it was.
+      const scheme =
+        /^(?:Bearer|Basic|Digest|Negotiate|NTLM|Token)[ \t]+/i.exec(
+          line.slice(keepFrom),
+        )?.[0] ?? "";
+      out.add(line.slice(0, keepFrom + scheme.length));
+      if (line.length - end.length > keepFrom + scheme.length)
+        out.add(REDACTED, true);
+      out.add(end);
+    } else if (mode === "shorten") {
       const shown = line.slice(0, keepFrom);
       const hidden = line.length - end.length - keepFrom;
       out.add(shown);
@@ -438,8 +536,8 @@ export function render(
       (part === "request" && /^[^\s<{[]+=/.test(body)),
     params,
   );
-  let pieces: Piece[] = [{ text: body, marker: false }];
-  if (focus) pieces = eachPlain(applyParams(body, paramMode), shortenLong);
+  let pieces = applyParams(body, paramMode);
+  if (focus) pieces = eachPlain(pieces, shortenLong);
   if (part === "response" && keepLines > 0) pieces = trim(pieces, keepLines);
   out.addAll(pieces);
   if (message.cut === true) {
@@ -450,7 +548,11 @@ export function render(
   for (const [name, longest] of params) {
     const key = `param:${name.toLowerCase()}`;
     if (list.some((c) => c.key === key)) continue;
-    const automatic: Mode = longest > LONG ? "shorten" : "show";
+    const automatic: Mode = isSecret(name)
+      ? "redact"
+      : longest > LONG
+        ? "shorten"
+        : "show";
     list.push({
       key,
       label: name,

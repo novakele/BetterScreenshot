@@ -38,7 +38,7 @@ This is the saved image:
 You can also open the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) in Replay and run **Take a screenshot**.
 
 > [!WARNING]
-> Check the image for session tokens, passwords and client data before you share it. Focus hides cookies by default, but not everything.
+> Check the image for session tokens, passwords and client data before you share it. BetterScreenshot redacts the secrets it recognises by name, but it can miss one with an unusual name, and it cannot recognise client data.
 
 ## The Screenshot window
 
@@ -47,7 +47,7 @@ You can also open the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) in Replay a
 | **Both**, **Request**, **Response** | What the image shows |
 | **Stacked**, **Side by side** | Request above the response, or next to it |
 | **Focus** | Hides headers and cookies that a finding rarely needs, and shortens long values in the request and the response. On by default |
-| **Parts** | Lists every header, cookie, parameter and JSON key. Choose **Show**, **Shorten** or **Hide** for each one. Choices are remembered by name for the next screenshots: set `__VIEWSTATE` to Hide once and it is hidden everywhere, even when the response repeats it. **Filter** finds a part by name, **Reset** goes back to the defaults |
+| **Parts** | Lists every header, cookie, parameter and JSON key. Choose **Show**, **Shorten**, **Redact** or **Hide** for each one. Choices are remembered by name for the next screenshots: set `__VIEWSTATE` to Hide once and it is hidden everywhere, even when the response repeats it. **Filter** finds a part by name, **Reset** goes back to the defaults |
 | **Columns** | Wraps the text after this many characters: 120 by default. Empty: no wrapping. The text size never changes |
 | **Trim response to N lines** | Keeps the first lines of the response body (30 by default) and says how many were left out |
 | **Dark**, **Light** | Caido's dark colours, or dark text on white, which saves ink when printing |
@@ -66,10 +66,22 @@ Each hidden part leaves a marker in grey italics, such as `[13 headers hidden]` 
 
 | Part | Kept by default | Hidden by default |
 |---|---|---|
-| Request | First line, `Host`, `Content-Type`, `Authorization` | Other headers and every cookie |
+| Request | First line, `Host`, `Content-Type` | Other headers and every cookie |
 | Response | Status line, `Location`, `Content-Type`, `Content-Length` | Other headers, including `Set-Cookie` |
 | Both | Short parameter and JSON values | Values over 64 characters, such as a ViewState or a token, are shortened |
 | Request values | Short values | Values over 64 characters in the query and the body, such as `__VIEWSTATE`, are shortened |
+
+### Secrets are redacted
+
+Some values are replaced by `[redacted]`, which keeps the name but not the value or its length:
+
+- `Authorization`, `Proxy-Authorization` and `X-Api-Key`. The scheme stays: `Authorization: Bearer [redacted]`
+- Headers, cookies, parameters and JSON keys whose names say they hold a secret, such as `password`, `access_token`, `apiKey`, `ASP.NET_SessionId` or `PHPSESSID`. Names such as `token_type` are not redacted
+- `Set-Cookie` keeps its attributes, because `Secure` and `HttpOnly` are often the finding: `Set-Cookie: sess=[redacted]; Path=/; HttpOnly`
+
+Redaction works **with Focus off too**: turning Focus off shows everything else, never the secrets. If a finding needs one, such as a token signed with `alg: none`, set it to **Show** in **Parts**. You can also set any part to **Redact** yourself.
+
+The image is drawn from the text, so a redacted value is never in the file. It cannot be recovered the way a blurred or covered screenshot sometimes can.
 
 Use **Parts** to show a hidden header or a cookie such as your session, to hide one that is kept, or to shorten a value: for example, keep the name of a session cookie and hide its value.
 

@@ -1,7 +1,7 @@
 import { messageFromText } from "shared";
 import { describe, expect, it } from "vitest";
 
-import { type Options, type Piece, render, toRows } from "../src/focus";
+import { isSecret, type Options, type Piece, render, toRows } from "../src/focus";
 
 const text = (pieces: Piece[]) =>
   pieces.map((p) => (p.marker && p.text !== "" ? `{${p.text}}` : p.text)).join("");
@@ -12,7 +12,7 @@ const REQUEST = [
   "POST /login?next=%2Fadmin HTTP/1.1",
   "Host: shop.test",
   "User-Agent: Mozilla/5.0",
-  "Cookie: a=1; sess=abc; c=3",
+  "Cookie: a=1; pref=abc; c=3",
   "Content-Type: application/x-www-form-urlencoded",
   "Accept: */*",
   "",
@@ -22,7 +22,7 @@ const REQUEST = [
 const RESPONSE = [
   "HTTP/1.1 302 Found",
   "Server: nginx",
-  "Set-Cookie: sess=new; HttpOnly",
+  "Set-Cookie: pref=new; HttpOnly",
   "Set-Cookie: track=1",
   "Location: /admin",
   "Content-Type: text/html",
@@ -55,7 +55,7 @@ describe("render with Focus", () => {
       ["request:header:host", "show"],
       ["request:header:user-agent", "hide"],
       ["request:cookie:a", "hide"],
-      ["request:cookie:sess", "hide"],
+      ["request:cookie:pref", "hide"],
       ["request:cookie:c", "hide"],
       ["request:header:content-type", "show"],
       ["request:header:accept", "hide"],
@@ -65,9 +65,9 @@ describe("render with Focus", () => {
     ]);
   });
   it("shows picked cookies and counts the others", () => {
-    const options = { ...on, choices: { "request:cookie:sess": "show" as const } };
+    const options = { ...on, choices: { "request:cookie:pref": "show" as const } };
     const shown = text(render(messageFromText(REQUEST), "request", options).pieces);
-    expect(shown).toContain("Cookie: sess=abc; {[2 cookies hidden]}\r\n");
+    expect(shown).toContain("Cookie: pref=abc; {[2 cookies hidden]}\r\n");
     expect(shown).toContain("{[2 headers hidden]}");
   });
   it("lets the user hide an automatic header", () => {
@@ -88,7 +88,7 @@ describe("render with Focus", () => {
       ].join("\r\n"),
     );
     expect(choices.filter((c) => c.key.includes("cookie")).map((c) => c.label)).toEqual([
-      "sess",
+      "pref",
       "track",
     ]);
   });
@@ -173,7 +173,7 @@ describe("parts", () => {
     const json = 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\n  "token": "abcdef",\n  "user": {"id": 1, "roles": ["a", "b"]},\n  "ok": true\n}';
     expect(run({ "param:token": "shorten" }, json, "response")).toContain('"token": "{[6 characters hidden]}",');
     expect(run({ "param:user": "shorten" }, json, "response")).toContain(`"user": {[${'{"id": 1, "roles": ["a", "b"]}'.length} characters hidden]},`);
-    expect(run({ "param:user": "hide" }, json, "response")).toContain('"token": "abcdef",\n  {[1 parameter hidden]}\n  "ok": true');
+    expect(run({ "param:user": "hide" }, json, "response")).toContain('"token": "{[redacted]}",\n  {[1 parameter hidden]}\n  "ok": true');
   });
   it("lists JSON keys and form fields with their automatic choice", () => {
     const json = `HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{"short": "x", "long": "${"y".repeat(70)}"}`;
@@ -229,5 +229,66 @@ describe("line numbers", () => {
   it("leaves the trimmed tail unnumbered", () => {
     const rows = numbers(RESPONSE, { ...off, lines: 2 }, "response");
     expect(rows.slice(-3)).toEqual(["9 line 1", "10 line 2", "- {[2 more lines hidden]}"]);
+  });
+});
+
+describe("redact", () => {
+  const raw = [
+    "POST /api/login?api_key=k123&page=2 HTTP/1.1",
+    "Host: shop.test",
+    "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.e30.sig",
+    "Cookie: theme=dark; ASP.NET_SessionId=abc123",
+    "Content-Type: application/json",
+    "",
+    '{"user": "admin", "password": "hunter2", "token_type": "bearer"}',
+  ].join("\r\n");
+  const set = "HTTP/1.1 200 OK\r\nSet-Cookie: sess=s3cr3t; Path=/; HttpOnly\r\nContent-Type: text/plain\r\n\r\nok";
+  const shown = (r: string, options: Options, part: "request" | "response" = "request") =>
+    text(render(messageFromText(r), part, options).pieces);
+
+  it("guesses which names hold secrets", () => {
+    const yes = ["password", "passwd", "access_token", "apiKey", "X-API-Key", "ASP.NET_SessionId", "PHPSESSID", "X-Auth-Token", "client_secret", "__RequestVerificationToken", "jwt", "sessionid"];
+    const no = ["user", "token_type", "author", "page", "__VIEWSTATE", "expires_in", "keyboard", "Content-Type", "session_name"];
+    expect(yes.filter((n) => !isSecret(n))).toEqual([]);
+    expect(no.filter((n) => isSecret(n))).toEqual([]);
+  });
+  it("redacts secrets by default, keeping names and the auth scheme", () => {
+    const out = shown(raw, on);
+    expect(out).toContain("?api_key={[redacted]}&page=2 HTTP/1.1");
+    expect(out).toContain("Authorization: Bearer {[redacted]}");
+    expect(out).toContain("Cookie: ASP.NET_SessionId={[redacted]}; {[1 cookie hidden]}");
+    expect(out).toContain('"password": "{[redacted]}", "token_type": "bearer"');
+  });
+  it("redacts even with Focus off, and hides nothing else", () => {
+    const out = shown(raw, off);
+    expect(out).toContain("Authorization: Bearer {[redacted]}");
+    expect(out).toContain("Cookie: theme=dark; ASP.NET_SessionId={[redacted]}");
+    expect(out).toContain('"password": "{[redacted]}"');
+    expect(out).toContain('"user": "admin"');
+  });
+  it("shows a secret when the user asks", () => {
+    const out = shown(raw, { ...off, choices: { "request:header:authorization": "show", "param:password": "show" } });
+    expect(out).toContain("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.e30.sig");
+    expect(out).toContain('"password": "hunter2"');
+  });
+  it("redacts anything the user picks, without its length", () => {
+    expect(shown(raw, { ...on, choices: { "param:user": "redact" } })).toContain('"user": "{[redacted]}"');
+    expect(shown(raw, { ...on, choices: { "request:header:host": "redact" } })).toContain("Host: {[redacted]}");
+  });
+  it("keeps the separator after a redacted value in quoted text", () => {
+    const echo = 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{"Cookie": "ASP.NET_SessionId=abc123; theme=dark"}';
+    expect(shown(echo, on, "response")).toContain('"Cookie": "ASP.NET_SessionId={[redacted]}; theme=dark"');
+  });
+  it("keeps Set-Cookie attributes", () => {
+    expect(shown(set, on, "response")).toContain("Set-Cookie: sess={[redacted]}; Path=/; HttpOnly");
+  });
+  it("lists secrets as automatically redacted", () => {
+    const { choices } = render(messageFromText(raw), "request", on);
+    expect(choices.filter((c) => c.automatic === "redact").map((c) => c.key)).toEqual([
+      "request:header:authorization",
+      "request:cookie:asp.net_sessionid",
+      "param:api_key",
+      "param:password",
+    ]);
   });
 });

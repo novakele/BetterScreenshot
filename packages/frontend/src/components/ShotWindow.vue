@@ -135,6 +135,7 @@ const rendered = computed(() => {
 const MODES: { id: Mode; label: string }[] = [
   { id: "show", label: "Show" },
   { id: "shorten", label: "Shorten" },
+  { id: "redact", label: "Redact" },
   { id: "hide", label: "Hide" },
 ];
 const setMode = ({ key, automatic }: Choice, mode: Mode) => {
@@ -317,7 +318,6 @@ const toggleClass = (on: boolean) =>
         <i class="fas fa-filter"></i> Focus
       </button>
       <button
-        v-if="focused"
         type="button"
         class="px-2 py-1 rounded cursor-pointer"
         :class="toggleClass(choosing)"
@@ -368,14 +368,18 @@ const toggleClass = (on: boolean) =>
     </div>
 
     <div
-      v-if="focused && choosing"
+      v-if="choosing"
       class="p-2 rounded bg-surface-raised flex flex-col gap-2"
       data-testid="parts"
     >
       <div class="flex flex-wrap items-center gap-3">
         <span class="flex-1 text-fg-muted">
-          Show, shorten or hide each part. Your choices are remembered by name
-          for the next screenshots.
+          Show, shorten, redact or hide each part. Your choices are remembered
+          by name for the next screenshots. Redact replaces a secret by
+          [redacted], even with Focus off<template v-if="!focused"
+            >. Focus is off, so the other choices wait until you turn it
+            on</template
+          >.
         </span>
         <input
           v-model="filter"
