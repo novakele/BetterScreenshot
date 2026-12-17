@@ -52,6 +52,7 @@ You can also open the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) in Replay a
 | **Trim response to N lines** | Keeps the first lines of the response body (30 by default) and says how many were left out |
 | **Dark**, **Light** | Caido's dark colours, or dark text on white, which saves ink when printing |
 | **Line numbers** | Numbers each line as it is in the original. When lines are hidden, the numbers jump, so readers can see that something is missing. On by default |
+| **Colours** | Colours the request and response like Caido's own editor: method, header names, cookies, parameters, JSON and HTML. The colours follow Dark and Light, and turn to shades of grey on a black-and-white printer. Turn it off for plain text. On by default |
 | **Frame** | A window frame and margin around the image. Turn it off if your report adds its own border |
 
 Caido remembers your choices, except the colours, which start like Caido every time.

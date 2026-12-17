@@ -1,11 +1,15 @@
 import type { Message } from "shared";
 
+import type { Role } from "@/highlight";
+
 /** A piece of text to show. Markers say what was left out. */
 export type Piece = {
   text: string;
   marker: boolean;
   /** The user chose to show this as it is: never shorten it. */
   keep?: boolean;
+  /** Its colour, from `highlight()`. */
+  role?: Role;
   /**
    * Line breaks of the original this stands for, when it differs from the
    * line breaks in `text`: hidden lines, or a line break added for a marker.
@@ -620,6 +624,8 @@ export function toRows(pieces: Piece[]): Row[] {
   if (row.pieces.length > 0) end();
   return rows.map((r) => ({
     ...r,
-    pieces: r.pieces.map(({ text, marker }) => ({ text, marker })),
+    pieces: r.pieces.map(({ text, marker, role }) =>
+      role === undefined ? { text, marker } : { text, marker, role },
+    ),
   }));
 }

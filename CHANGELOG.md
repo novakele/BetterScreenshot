@@ -9,6 +9,7 @@ First version.
 - **Focus** hides headers and cookies, and shortens long values in the request and the response
 - **Parts**: Show, Shorten or Hide each header, cookie, parameter and JSON key, remembered by name
 - **Redact** replaces secrets by `[redacted]`, without their length, even with Focus off. Authorization headers and names such as `password`, `access_token` or `ASP.NET_SessionId` are redacted by default
+- **Colours**: syntax highlighting with the colours of Caido's HTTP editor, for the request line, headers, cookies, parameters, JSON and HTML
 - **Line numbers** from the original, which jump over hidden lines
 - The request is always drawn before the response
 - **Columns** wraps at 120 characters, or any number you choose

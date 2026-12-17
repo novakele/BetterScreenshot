@@ -2,6 +2,8 @@
  * Draws the request and response panes as an image. Everything happens in the
  * page: no request leaves Caido, and no library is needed.
  */
+import { ROLES } from "@/highlight";
+
 export type Scheme = "dark" | "light";
 export type Options = { scheme: Scheme; frame: boolean };
 
@@ -11,6 +13,8 @@ type Run = {
   y: number;
   font: string;
   muted: boolean;
+  /** A colour of Caido's HTTP editor, `--color-syntax-<role>`. */
+  role?: string;
 };
 type Pane = { x: number; y: number; width: number; height: number };
 /** What was on screen, including the text that needs scrolling. */
@@ -51,6 +55,7 @@ function textRuns(node: Text, x: number, y: number): Run[] {
   const font = fontOf(getComputedStyle(parent));
   const ascent = ascentOf(font);
   const muted = parent.closest(".text-fg-muted") !== null;
+  const role = parent.closest<HTMLElement>("[data-role]")?.dataset.role;
   const runs: Run[] = [];
   const range = document.createRange();
   let top: number | undefined;
@@ -81,6 +86,7 @@ function textRuns(node: Text, x: number, y: number): Run[] {
       y: rect.top - y + ascent,
       font,
       muted,
+      ...(role === undefined ? {} : { role }),
     });
   }
   return runs;
@@ -241,7 +247,11 @@ function palette(scheme: Scheme) {
     dots: ["fg-danger", "fg-warn", "fg-success"].map((name) =>
       token(name, "GrayText"),
     ),
+    syntax: new Map<string, string>(),
   };
+  // The fallback is the text colour: a missing colour must not hide text.
+  for (const role of ROLES)
+    colors.syntax.set(role, token(`syntax-${role}`, colors.text));
   probe.remove();
   return colors;
 }
@@ -314,7 +324,10 @@ export function draw(
   ctx.textBaseline = "alphabetic";
   for (const run of snapshot.runs) {
     ctx.font = run.font;
-    ctx.fillStyle = run.muted ? colors.muted : colors.text;
+    ctx.fillStyle = run.muted
+      ? colors.muted
+      : ((run.role === undefined ? undefined : colors.syntax.get(run.role)) ??
+        colors.text);
     ctx.fillText(run.text, run.x, run.y);
   }
   return canvas;

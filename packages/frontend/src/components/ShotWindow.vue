@@ -12,6 +12,7 @@ import {
   type Rendered,
   toRows,
 } from "@/focus";
+import { highlight } from "@/highlight";
 import {
   caidoScheme,
   canCopyImages,
@@ -41,6 +42,7 @@ type Stored = {
   trim?: boolean;
   lines?: number;
   numbers?: boolean;
+  colours?: boolean;
   frame?: boolean;
 };
 const stored = (sdk.storage.get() ?? {}) as Stored;
@@ -65,12 +67,24 @@ const trim = ref(stored.trim ?? true);
 const lines = ref(stored.lines ?? 30);
 const frame = ref(stored.frame ?? true);
 const numbers = ref(stored.numbers ?? true);
+const colours = ref(stored.colours ?? true);
 // Always starts like Caido, so a choice made for one report is not kept.
 const scheme = ref<Scheme>(caidoScheme());
 const choosing = ref(false);
 
 watch(
-  [show, layout, focused, choices, columns, trim, lines, numbers, frame],
+  [
+    show,
+    layout,
+    focused,
+    choices,
+    columns,
+    trim,
+    lines,
+    numbers,
+    colours,
+    frame,
+  ],
   () =>
     sdk.storage.set({
       show: show.value,
@@ -81,6 +95,7 @@ watch(
       trim: trim.value,
       lines: lines.value,
       numbers: numbers.value,
+      colours: colours.value,
       frame: frame.value,
     } satisfies Stored),
 );
@@ -186,7 +201,9 @@ const panesData = computed(() => {
   const panes = rendered.value.map(({ part, title, result }) => ({
     part,
     title,
-    rows: toRows(result.pieces),
+    rows: toRows(
+      colours.value ? highlight(result.pieces, part) : result.pieces,
+    ),
   }));
   // One width for both panes, so their text starts at the same place.
   const numbers = panes.flatMap((p) => p.rows.map((r) => r.number ?? 0));
@@ -231,7 +248,7 @@ const redraw = async () => {
     problem.value = err instanceof Error ? err.message : String(err);
   }
 };
-watch([rendered, layout, columns, numbers, scheme, frame], redraw, {
+watch([rendered, layout, columns, numbers, colours, scheme, frame], redraw, {
   immediate: true,
   deep: true,
 });
@@ -364,6 +381,13 @@ const toggleClass = (on: boolean) =>
       <label class="flex items-center gap-1 cursor-pointer">
         <input v-model="numbers" type="checkbox" data-testid="numbers" />
         Line numbers
+      </label>
+      <label
+        class="flex items-center gap-1 cursor-pointer"
+        title="The colours of Caido's HTTP editor"
+      >
+        <input v-model="colours" type="checkbox" data-testid="colours" />
+        Colours
       </label>
     </div>
 
@@ -532,6 +556,7 @@ const toggleClass = (on: boolean) =>
                   v-for="(piece, i) in row.pieces"
                   :key="i"
                   :class="{ 'text-fg-muted italic': piece.marker }"
+                  :data-role="piece.marker ? undefined : piece.role"
                   >{{ piece.text }}</span
                 ><template v-if="row.pieces.length === 0">&#32;</template></span
               >
