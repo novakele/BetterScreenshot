@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.1]
 
 - **New window layout**: the settings are in a panel on the left, in groups (Show, Bodies, Hide and redact, Image), each choice a switch. The Image settings fold into one summary line. **Parts…** opens over the panel. Copy and Save are at the bottom with the reminder to check the image. The preview shows the image at its real size. The window never grows taller than the screen: the settings and the preview scroll on their own
 - **Pane size**: Match (default) gives both panes the same height side by side and the same width stacked. Fit keeps each pane its own size. Stacked images are now only as wide as their text, instead of always the full Columns width
