@@ -72,6 +72,10 @@ Seen on Caido 0.60.1 with SDK 0.57.
 
 Tested on Linux only so far.
 
+## README pictures
+
+Retake them with `scripts/pictures/` (see its README): `prepare.mjs` fills a fresh test Caido with four made-up requests, `pictures.mjs` takes every picture or the steps you name, `lib/check.mjs` checks Caido's limits (WebP quality falls until each image fits in 100 KiB; a GIF over 40 million pixels or a README over 2 MiB fails the build). `lib/` is copied from `caido-plugin-design/tools/readme-media`: fix it there first.
+
 ## Release
 
 Forgejo (`git.breakme.ca/reparationlanglois/BetterScreenshot`) is the source. It mirrors to GitHub (`novakele/BetterScreenshot`), where the Caido store reads releases. **Never commit, merge or tag on GitHub:** the mirror overwrites it.
