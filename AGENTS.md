@@ -1,6 +1,6 @@
 # BetterScreenshot: guide for AI agents
 
-Caido plugin. Users right-click a request in HTTP History, Search or Replay, choose **Plugins → BetterScreenshot → Take a screenshot**, and get a report-ready PNG of the request and its response. Read `README.md` for what users see. The specification and its decisions are in the maintainer's spec document; the README and this file are the source of truth for the code.
+Caido plugin. Users right-click a request in HTTP History, Search or Replay, choose **Plugins → BetterScreenshot → Take a screenshot**, and get a report-ready PNG of the request and its response. Read `README.md` for what users see. The layout follows the matched-panes reference design; shared design rules for the maintainer's plugins live in the `caido-plugin-design` repo (`DESIGN.md`). The specification and its decisions are in the maintainer's spec document; the README and this file are the source of truth for the code.
 
 ## Rules
 
@@ -32,7 +32,8 @@ The build writes `dist/plugin_package.zip`.
 | `packages/frontend/src/focus.ts` | `render()`: what Focus, Parts and Trim hide, as pieces with grey markers. Pieces carry the line breaks of the original they stand for, so `toRows()` can number lines as in the original |
 | `packages/frontend/src/pretty.ts` | Pretty: reformats JSON (GraphQL query included), HTML and XML by changing white space only. Never parse and re-print values: big numbers and escapes must stay as sent |
 | `packages/frontend/src/highlight.ts` | Colours: gives each piece a role, drawn with Caido's `--color-syntax-<role>` |
-| `packages/frontend/src/components/ShotWindow.vue` | The window: controls, settings in `sdk.storage`, hidden panes, preview, Copy, Save |
+| `packages/frontend/src/components/ShotWindow.vue` | The window: settings panel on the left (Show, Bodies, Hide and redact, Image; Parts opens over it), preview on the right, Copy and Save at the bottom. Settings in `sdk.storage`, hidden panes |
+| `packages/frontend/src/components/Switch.vue` | The one switch style used for every choice: buttons in a row, one chosen |
 | `packages/frontend/src/screenshot.ts` | Measures the text of the hidden panes and draws the PNG. Copied from Tagvertor |
 | `caido.config.ts` | Plugin ID, version, author, bundling |
 
@@ -42,6 +43,7 @@ The backend and frontend import the **built** `packages/shared/dist`. Run `pnpm 
 
 The window renders the panes as real HTML in a hidden box teleported to `<body>`, at the chosen width. `screenshot.ts` reads where each character is with DOM ranges and paints the same characters on a canvas at 2×. The preview is that PNG, so the preview is the file. Pixel checks found the letters at the same positions as the browser draws them.
 
+- Pane size: the hidden panes are always as wide as their text, up to Columns. `capture(…, { match })` then evens them out: the widest width when stacked, the tallest height side by side.
 - Columns: the text of each line is `calc(N + 0.5ch)` wide. Never use a percentage as a limit inside a `fit-content` box: the browser ignores it when sizing, and boxes become as wide as the unwrapped text.
 - `definitionOf` in `screenshot.ts` reads Caido's style sheet to get the colours of the scheme not on screen. After a Caido upgrade, check both schemes.
 - Images over 8,000 CSS pixels high are refused with a message.

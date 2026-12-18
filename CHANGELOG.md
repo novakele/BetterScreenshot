@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
-- **Pretty**: JSON indented, GraphQL queries one field per line, HTML and XML one tag per line, with a `[body formatted]` note. On by default, with a separate box for the request and the response. Only white space changes, and tags inside text stay on their line, so a reflected payload is never split
+- **New window layout**: the settings are in a panel on the left, in groups (Show, Bodies, Hide and redact, Image), each choice a switch. The Image settings fold into one summary line. **Parts…** opens over the panel. Copy and Save are at the bottom with the reminder to check the image. The preview shows the image at its real size
+- **Pane size**: Match (default) gives both panes the same height side by side and the same width stacked. Fit keeps each pane its own size. Stacked images are now only as wide as their text, instead of always the full Columns width
+- Trim: leave the number empty to keep the whole response
+- **Pretty**: JSON indented, GraphQL queries one field per line, HTML and XML one tag per line, with a `[body formatted]` note. On by default, with a separate switch for the request and the response. Only white space changes, and tags inside text stay on their line, so a reflected payload is never split
 - `.ASPXAUTH` and the ASP.NET Core sign-in cookies are redacted by default
 - Fixed: a value set to **Redact** in Parts went back to automatic when the window was opened again
 

@@ -3,6 +3,8 @@ import Button from "primevue/button";
 import type { Exchange } from "shared";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
+import Switch from "./Switch.vue";
+
 import {
   type Choice,
   type Choices,
@@ -19,6 +21,7 @@ import {
   capture,
   draw,
   pngBlob,
+  SCALE,
   type Scheme,
 } from "@/screenshot";
 import type { FrontendSDK } from "@/types";
@@ -35,6 +38,8 @@ type Layout = "stacked" | "side";
 type Stored = {
   show?: Show;
   layout?: Layout;
+  /** Panes of one size: same height side by side, same width stacked. */
+  match?: boolean;
   focus?: boolean;
   choices?: Record<string, unknown>;
   /** 0 means no wrapping. */
@@ -46,11 +51,14 @@ type Stored = {
   prettyRequest?: boolean;
   prettyResponse?: boolean;
   frame?: boolean;
+  /** The Image section of the settings is open. */
+  imageOpen?: boolean;
 };
 const stored = (sdk.storage.get() ?? {}) as Stored;
 
 const show = ref<Show>(stored.show ?? "both");
 const layout = ref<Layout>(stored.layout ?? "stacked");
+const match = ref(stored.match ?? true);
 const focused = ref(stored.focus ?? true);
 /** Version 0.1.0 saved true or false: keep those choices. */
 const upgrade = (saved: Record<string, unknown> | undefined): Choices =>
@@ -75,6 +83,7 @@ const numbers = ref(stored.numbers ?? true);
 const colours = ref(stored.colours ?? true);
 const prettyRequest = ref(stored.prettyRequest ?? true);
 const prettyResponse = ref(stored.prettyResponse ?? true);
+const imageOpen = ref(stored.imageOpen ?? false);
 // Always starts like Caido, so a choice made for one report is not kept.
 const scheme = ref<Scheme>(caidoScheme());
 const choosing = ref(false);
@@ -83,6 +92,7 @@ watch(
   [
     show,
     layout,
+    match,
     focused,
     choices,
     columns,
@@ -93,11 +103,13 @@ watch(
     prettyRequest,
     prettyResponse,
     frame,
+    imageOpen,
   ],
   () =>
     sdk.storage.set({
       show: show.value,
       layout: layout.value,
+      match: match.value,
       focus: focused.value,
       choices: { ...choices.value },
       columns: columns.value,
@@ -108,21 +120,34 @@ watch(
       prettyRequest: prettyRequest.value,
       prettyResponse: prettyResponse.value,
       frame: frame.value,
+      imageOpen: imageOpen.value,
     } satisfies Stored),
 );
 
-const SHOWS = [
-  { id: "both", label: "Both" },
-  { id: "request", label: "Request" },
-  { id: "response", label: "Response" },
-] as const;
+const SHOWS = computed(() => [
+  { id: "both" as const, label: "Both", disabled: !exchange.response },
+  { id: "request" as const, label: "Request" },
+  { id: "response" as const, label: "Response", disabled: !exchange.response },
+]);
 const LAYOUTS = [
-  { id: "stacked", label: "Stacked", icon: "fas fa-bars" },
-  { id: "side", label: "Side by side", icon: "fas fa-table-columns" },
+  { id: "stacked", label: "Stacked" },
+  { id: "side", label: "Side by side" },
+] as const;
+const SIZES = [
+  { id: false, label: "Fit" },
+  { id: true, label: "Match" },
+] as const;
+const BODIES = [
+  { id: false, label: "Raw" },
+  { id: true, label: "Pretty" },
+] as const;
+const ON_OFF = [
+  { id: false, label: "Off" },
+  { id: true, label: "On" },
 ] as const;
 const SCHEMES = [
-  { id: "dark", label: "Dark", icon: "fas fa-moon" },
-  { id: "light", label: "Light", icon: "fas fa-sun" },
+  { id: "dark", label: "Dark" },
+  { id: "light", label: "Light" },
 ] as const;
 
 const number = (event: Event, min: number, max: number) => {
@@ -176,6 +201,26 @@ const setMode = ({ key, automatic }: Choice, mode: Mode) => {
   choices.value = mode === automatic ? others : { ...others, [key]: mode };
 };
 const filter = ref("");
+/** How many parts on screen the user set differently from the automatic choice. */
+const changed = computed(
+  () =>
+    new Set(
+      rendered.value
+        .flatMap(({ result }) => result.choices)
+        .filter((c) => c.mode !== c.automatic)
+        .map((c) => c.key),
+    ).size,
+);
+/** The Image settings in one line, for when the section is closed. */
+const imageSummary = computed(() =>
+  [
+    columns.value === 0 ? "no wrapping" : `${columns.value} columns`,
+    numbers.value ? "numbers" : "no numbers",
+    colours.value ? "colours" : "no colours",
+    scheme.value,
+    frame.value ? "frame" : "no frame",
+  ].join(" · "),
+);
 /** Every part once, in groups: the request, the response, then parameters. */
 const groups = computed(() => {
   const all = rendered.value.flatMap(({ result }) => result.choices);
@@ -227,11 +272,11 @@ const panesData = computed(() => {
   const gutter = { width: `${String(Math.max(1, ...numbers)).length}ch` };
   return panes.map((pane) => ({ ...pane, gutter }));
 });
-const textStyle = computed(() =>
-  layout.value === "side" || limit.value === undefined
-    ? { width: "fit-content", maxWidth: limit.value }
-    : { width: limit.value },
-);
+/** Each pane is as wide as its text, up to the columns. Match evens them out when drawn. */
+const textStyle = computed(() => ({
+  width: "fit-content",
+  maxWidth: limit.value,
+}));
 /** The panes are drawn off screen, at their real size, then measured. */
 const stageStyle = computed(() => ({
   position: "fixed" as const,
@@ -245,6 +290,8 @@ const stageStyle = computed(() => ({
 
 const panes = useTemplateRef<HTMLElement[]>("panes");
 const image = ref<string>();
+/** The image's size on screen: one image pixel per two screen pixels. */
+const imageStyle = ref<{ width: string }>();
 const problem = ref<string>();
 let drawing = 0;
 const redraw = async () => {
@@ -254,21 +301,28 @@ const redraw = async () => {
   if (turn !== drawing || !panes.value) return;
   try {
     const options = { scheme: scheme.value, frame: frame.value };
+    const capturing = { match: match.value };
     // Vue does not keep refs from a v-for in list order: use the page order.
     const ordered = [...panes.value].sort((a, b) =>
       a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
     );
-    image.value = draw(capture(ordered), options).toDataURL("image/png");
+    const canvas = draw(capture(ordered, capturing), options);
+    image.value = canvas.toDataURL("image/png");
+    imageStyle.value = { width: `${canvas.width / SCALE}px` };
     problem.value = undefined;
   } catch (err) {
     image.value = undefined;
     problem.value = err instanceof Error ? err.message : String(err);
   }
 };
-watch([rendered, layout, columns, numbers, colours, scheme, frame], redraw, {
-  immediate: true,
-  deep: true,
-});
+watch(
+  [rendered, layout, match, columns, numbers, colours, scheme, frame],
+  redraw,
+  {
+    immediate: true,
+    deep: true,
+  },
+);
 
 const name = computed(() => {
   const method = /^\S+/.exec(exchange.request.head)?.[0] ?? "request";
@@ -301,223 +355,316 @@ const save = () => {
   link.remove();
 };
 
-const toggleClass = (on: boolean) =>
-  on ? "bg-surface-selected text-fg-secondary" : "hover:bg-surface-hover";
+const lineCount = (event: Event) => {
+  const value = number(event, 1, 10000);
+  trim.value = value > 0;
+  if (value > 0) lines.value = value;
+};
 </script>
 
 <template>
   <div
-    class="w-240 max-w-full p-1 flex flex-col gap-3"
+    class="w-300 max-w-full p-1 flex flex-col gap-3"
     data-testid="shot-window"
   >
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <div class="flex gap-1" role="group" aria-label="Show">
-        <button
-          v-for="option in SHOWS"
-          :key="option.id"
-          type="button"
-          class="px-2 py-1 rounded cursor-pointer disabled:opacity-50 disabled:cursor-default"
-          :class="toggleClass(show === option.id)"
-          :aria-pressed="show === option.id"
-          :disabled="option.id !== 'request' && !exchange.response"
-          :data-testid="`show-${option.id}`"
-          @click="show = option.id"
-        >
-          {{ option.label }}
-        </button>
-      </div>
-      <div class="flex gap-1" role="group" aria-label="Layout">
-        <button
-          v-for="option in LAYOUTS"
-          :key="option.id"
-          type="button"
-          class="px-2 py-1 rounded cursor-pointer"
-          :class="toggleClass(layout === option.id)"
-          :aria-pressed="layout === option.id"
-          :data-testid="`layout-${option.id}`"
-          @click="layout = option.id"
-        >
-          <i :class="option.icon"></i> {{ option.label }}
-        </button>
-      </div>
-      <button
-        type="button"
-        class="px-2 py-1 rounded cursor-pointer"
-        :class="toggleClass(focused)"
-        :aria-pressed="focused"
-        title="Hide the headers, cookies and long values a finding rarely needs"
-        data-testid="focus"
-        @click="focused = !focused"
+    <div class="flex gap-4 min-h-0">
+      <aside
+        class="w-72 shrink-0 pr-4 border-r border-line-subtle flex flex-col gap-5"
+        aria-label="Settings"
+        data-testid="settings"
       >
-        <i class="fas fa-filter"></i> Focus
-      </button>
-      <button
-        type="button"
-        class="px-2 py-1 rounded cursor-pointer"
-        :class="toggleClass(choosing)"
-        :aria-expanded="choosing"
-        data-testid="parts-button"
-        @click="choosing = !choosing"
-      >
-        <i class="fas fa-list-check"></i> Parts
-      </button>
-      <label
-        class="flex items-center gap-1"
-        title="Wrap the text after this many characters. Empty: no wrapping"
-      >
-        Columns
-        <input
-          type="number"
-          min="20"
-          max="1000"
-          placeholder="none"
-          class="w-16 px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
-          :value="columns === 0 ? '' : columns"
-          data-testid="columns"
-          @change="columns = number($event, 20, 1000)"
-        />
-      </label>
-      <label
-        class="flex items-center gap-1"
-        title="Keep only the first lines of the response body"
-      >
-        <input v-model="trim" type="checkbox" data-testid="trim" />
-        Trim response to
-        <input
-          type="number"
-          min="1"
-          max="10000"
-          class="w-16 px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
-          :value="lines"
-          :disabled="!trim"
-          data-testid="lines"
-          @change="lines = number($event, 1, 10000) || 30"
-        />
-        lines
-      </label>
-      <label class="flex items-center gap-1 cursor-pointer">
-        <input v-model="numbers" type="checkbox" data-testid="numbers" />
-        Line numbers
-      </label>
-      <label
-        class="flex items-center gap-1 cursor-pointer"
-        title="The colours of Caido's HTTP editor"
-      >
-        <input v-model="colours" type="checkbox" data-testid="colours" />
-        Colours
-      </label>
-      <span
-        class="flex items-center gap-2"
-        title="Indent JSON and GraphQL, one tag per line for HTML and XML. Only white space changes"
-      >
-        Pretty
-        <label class="flex items-center gap-1 cursor-pointer">
-          <input
-            v-model="prettyRequest"
-            type="checkbox"
-            data-testid="pretty-request"
-          />
-          request
-        </label>
-        <label class="flex items-center gap-1 cursor-pointer">
-          <input
-            v-model="prettyResponse"
-            type="checkbox"
-            data-testid="pretty-response"
-          />
-          response
-        </label>
-      </span>
-    </div>
-
-    <div
-      v-if="choosing"
-      class="p-2 rounded bg-surface-raised flex flex-col gap-2"
-      data-testid="parts"
-    >
-      <div class="flex flex-wrap items-center gap-3">
-        <span class="flex-1 text-fg-muted">
-          Show, shorten, redact or hide each part. Your choices are remembered
-          by name for the next screenshots. Redact replaces a secret by
-          [redacted], even with Focus off<template v-if="!focused"
-            >. Focus is off, so the other choices wait until you turn it
-            on</template
-          >.
-        </span>
-        <input
-          v-model="filter"
-          type="search"
-          placeholder="Filter"
-          class="w-40 px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
-          data-testid="parts-filter"
-        />
-        <button
-          type="button"
-          class="underline cursor-pointer"
-          data-testid="reset"
-          @click="choices = {}"
-        >
-          Reset
-        </button>
-      </div>
-      <div class="max-h-64 overflow-auto flex flex-col gap-2">
-        <div v-for="group in groups" :key="group.title" class="flex flex-col">
-          <strong class="text-caption text-fg-muted">{{ group.title }}</strong>
-          <div
-            v-for="item in group.items"
-            :key="item.key"
-            class="flex items-center gap-2 px-1 rounded hover:bg-surface-hover"
-            :data-testid="`part-${item.key}`"
-          >
-            <span
-              class="flex-1 min-w-0 truncate font-mono"
-              :title="item.label"
-              >{{ item.label }}</span
-            >
-            <div
-              class="flex gap-1 shrink-0"
-              role="group"
-              :aria-label="item.label"
-            >
-              <button
-                v-for="mode in MODES"
-                :key="mode.id"
-                type="button"
-                class="px-2 rounded cursor-pointer text-caption"
-                :class="toggleClass(item.mode === mode.id)"
-                :aria-pressed="item.mode === mode.id"
-                :data-testid="`mode-${mode.id}`"
-                @click="setMode(item, mode.id)"
-              >
-                {{ mode.label }}
-              </button>
+        <template v-if="!choosing">
+          <section class="flex flex-col gap-2">
+            <h2 class="text-caption font-bold uppercase text-fg-muted">Show</h2>
+            <div class="flex items-center justify-between gap-2">
+              Part
+              <Switch
+                v-model="show"
+                label="Part"
+                :options="SHOWS"
+                testid="show"
+              />
             </div>
+            <div class="flex items-center justify-between gap-2">
+              Layout
+              <Switch
+                v-model="layout"
+                label="Layout"
+                :options="LAYOUTS"
+                testid="layout"
+              />
+            </div>
+            <div
+              class="flex items-center justify-between gap-2"
+              title="Match: both panes the same height side by side, the same width stacked"
+            >
+              Pane size
+              <Switch
+                v-model="match"
+                label="Pane size"
+                :options="SIZES"
+                testid="match"
+              />
+            </div>
+          </section>
+
+          <section
+            class="flex flex-col gap-2"
+            title="Pretty: indent JSON and GraphQL, one tag per line for HTML and XML. Only white space changes"
+          >
+            <h2 class="text-caption font-bold uppercase text-fg-muted">
+              Bodies
+            </h2>
+            <div class="flex items-center justify-between gap-2">
+              Request
+              <Switch
+                v-model="prettyRequest"
+                label="Request body"
+                :options="BODIES"
+                testid="pretty-request"
+              />
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              Response
+              <Switch
+                v-model="prettyResponse"
+                label="Response body"
+                :options="BODIES"
+                testid="pretty-response"
+              />
+            </div>
+            <label
+              class="flex items-center justify-between gap-2"
+              title="Keep only the first lines of the response body. Empty: keep them all"
+            >
+              Trim response to
+              <span class="flex items-center gap-1">
+                <input
+                  type="number"
+                  min="1"
+                  max="10000"
+                  placeholder="all"
+                  class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                  :value="trim ? lines : ''"
+                  data-testid="lines"
+                  @change="lineCount"
+                />
+                lines
+              </span>
+            </label>
+          </section>
+
+          <section class="flex flex-col gap-2">
+            <h2 class="text-caption font-bold uppercase text-fg-muted">
+              Hide and redact
+            </h2>
+            <div
+              class="flex items-center justify-between gap-2"
+              title="Hide the headers, cookies and long values a finding rarely needs"
+            >
+              Focus
+              <Switch
+                v-model="focused"
+                label="Focus"
+                :options="ON_OFF"
+                testid="focus"
+              />
+            </div>
+            <button
+              type="button"
+              class="flex items-center justify-between px-2 py-1.5 rounded border border-line-subtle cursor-pointer hover:bg-surface-hover"
+              data-testid="parts-button"
+              @click="choosing = true"
+            >
+              <span>Parts…</span>
+              <span class="text-fg-secondary"
+                >{{ changed === 0 ? "automatic" : `${changed} set` }}
+                <i class="fas fa-chevron-right"></i
+              ></span>
+            </button>
+          </section>
+
+          <section class="flex flex-col gap-2 pt-3 border-t border-line-subtle">
+            <button
+              type="button"
+              class="flex items-center gap-2 cursor-pointer text-caption font-bold uppercase text-fg-muted"
+              :aria-expanded="imageOpen"
+              data-testid="image-section"
+              @click="imageOpen = !imageOpen"
+            >
+              <i
+                class="fas"
+                :class="imageOpen ? 'fa-chevron-down' : 'fa-chevron-right'"
+              ></i>
+              Image
+            </button>
+            <template v-if="imageOpen">
+              <label
+                class="flex items-center justify-between gap-2"
+                title="Wrap the text after this many characters. Empty: no wrapping"
+              >
+                Columns
+                <input
+                  type="number"
+                  min="20"
+                  max="1000"
+                  placeholder="none"
+                  class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                  :value="columns === 0 ? '' : columns"
+                  data-testid="columns"
+                  @change="columns = number($event, 20, 1000)"
+                />
+              </label>
+              <div class="flex items-center justify-between gap-2">
+                Line numbers
+                <Switch
+                  v-model="numbers"
+                  label="Line numbers"
+                  :options="ON_OFF"
+                  testid="numbers"
+                />
+              </div>
+              <div
+                class="flex items-center justify-between gap-2"
+                title="The colours of Caido's HTTP editor"
+              >
+                Colours
+                <Switch
+                  v-model="colours"
+                  label="Colours"
+                  :options="ON_OFF"
+                  testid="colours"
+                />
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                Theme
+                <Switch
+                  v-model="scheme"
+                  label="Theme"
+                  :options="SCHEMES"
+                  testid="shot"
+                />
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                Frame
+                <Switch
+                  v-model="frame"
+                  label="Frame"
+                  :options="ON_OFF"
+                  testid="shot-frame"
+                />
+              </div>
+            </template>
+            <span
+              v-else
+              class="text-caption text-fg-muted"
+              data-testid="image-summary"
+              >{{ imageSummary }}</span
+            >
+          </section>
+        </template>
+
+        <div v-else class="flex flex-col gap-3 min-h-0" data-testid="parts">
+          <button
+            type="button"
+            class="self-start cursor-pointer text-fg-secondary"
+            data-testid="parts-back"
+            @click="choosing = false"
+          >
+            <i class="fas fa-chevron-left"></i> Settings
+          </button>
+          <h2 class="text-heading font-bold">Parts</h2>
+          <span class="text-caption text-fg-muted">
+            Show, shorten, redact or hide each part. Your choices are remembered
+            by name for the next screenshots. Redact replaces a secret by
+            [redacted], even with Focus off<template v-if="!focused"
+              >. Focus is off, so the other choices wait until you turn it
+              on</template
+            >.
+          </span>
+          <input
+            v-model="filter"
+            type="search"
+            placeholder="Filter by name"
+            class="px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
+            data-testid="parts-filter"
+          />
+          <div class="max-h-120 overflow-auto flex flex-col gap-3 pr-1">
+            <div
+              v-for="group in groups"
+              :key="group.title"
+              class="flex flex-col gap-2"
+            >
+              <strong class="text-caption text-fg-muted">{{
+                group.title
+              }}</strong>
+              <div
+                v-for="item in group.items"
+                :key="item.key"
+                class="flex flex-col gap-1"
+                :data-testid="`part-${item.key}`"
+              >
+                <span class="truncate font-mono" :title="item.label">{{
+                  item.label
+                }}</span>
+                <Switch
+                  :model-value="item.mode"
+                  :label="item.label"
+                  :options="MODES"
+                  wide
+                  testid="mode"
+                  @update:model-value="setMode(item, $event)"
+                />
+              </div>
+            </div>
+            <span v-if="groups.length === 0">Nothing to choose.</span>
           </div>
+          <button
+            type="button"
+            class="self-start underline cursor-pointer text-fg-muted"
+            data-testid="reset"
+            @click="choices = {}"
+          >
+            Reset to automatic
+          </button>
         </div>
-        <span v-if="groups.length === 0">Nothing to choose.</span>
+      </aside>
+
+      <div class="flex-1 min-w-0 flex flex-col gap-2">
+        <p
+          v-for="note in notes"
+          :key="note"
+          class="text-fg-muted"
+          data-testid="note"
+        >
+          <i class="fas fa-circle-info"></i> {{ note }}
+        </p>
+        <div
+          class="max-h-160 overflow-auto rounded border border-line-subtle bg-surface-subtle p-3"
+        >
+          <img
+            v-if="image"
+            :src="image"
+            :style="imageStyle"
+            alt="Preview of the screenshot"
+            class="block max-w-full mx-auto"
+            data-testid="shot-preview"
+          />
+          <p v-else class="p-3" data-testid="shot-problem">
+            {{ problem ?? "Preparing the image…" }}
+          </p>
+        </div>
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-3">
-      <div class="flex gap-1" role="group" aria-label="Colours">
-        <button
-          v-for="option in SCHEMES"
-          :key="option.id"
-          type="button"
-          class="px-2 py-1 rounded cursor-pointer"
-          :class="toggleClass(scheme === option.id)"
-          :aria-pressed="scheme === option.id"
-          :data-testid="`shot-${option.id}`"
-          @click="scheme = option.id"
-        >
-          <i :class="option.icon"></i> {{ option.label }}
-        </button>
-      </div>
-      <label class="flex items-center gap-1 cursor-pointer">
-        <input v-model="frame" type="checkbox" data-testid="shot-frame" />
-        Frame
-      </label>
-      <span class="flex-1"></span>
+    <div class="flex items-center gap-3 pt-3 border-t border-line-subtle">
+      <span class="flex-1 text-caption text-fg-muted">
+        Check the image for tokens and client data before you share it.
+        <template v-if="!copyable">
+          To copy it here, right-click the image and choose Copy image. The Copy
+          button only works when Caido is opened on localhost or over HTTPS.
+        </template>
+      </span>
       <Button
         label="Copy"
         icon="fas fa-copy"
@@ -538,35 +685,6 @@ const toggleClass = (on: boolean) =>
       />
     </div>
 
-    <p
-      v-for="note in notes"
-      :key="note"
-      class="text-fg-muted"
-      data-testid="note"
-    >
-      <i class="fas fa-circle-info"></i> {{ note }}
-    </p>
-
-    <div class="max-h-120 overflow-auto rounded border border-line-subtle">
-      <img
-        v-if="image"
-        :src="image"
-        alt="Preview of the screenshot"
-        class="block w-full"
-        data-testid="shot-preview"
-      />
-      <p v-else class="p-3" data-testid="shot-problem">
-        {{ problem ?? "Preparing the image…" }}
-      </p>
-    </div>
-    <span class="text-caption text-fg-muted">
-      Check the image for tokens and client data before you share it.
-      <template v-if="!copyable">
-        To copy it here, right-click the image and choose Copy image. The Copy
-        button only works when Caido is opened on localhost or over HTTPS.
-      </template>
-    </span>
-
     <Teleport to="body">
       <div
         class="flex items-start gap-3"
@@ -579,7 +697,6 @@ const toggleClass = (on: boolean) =>
           :key="part.part"
           ref="panes"
           class="min-w-0 flex flex-col gap-2 p-3 rounded bg-surface-raised"
-          :class="{ 'self-stretch': layout === 'stacked' && columns === 0 }"
         >
           <strong>{{ part.title }}</strong>
           <div class="font-mono text-body">

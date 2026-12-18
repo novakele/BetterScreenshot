@@ -47,23 +47,31 @@ In Replay, the image shows the request **as it was sent**, so that it matches it
 
 ![The Screenshot window with each control numbered](docs/images/window.png)
 
+The settings are on the left, in four groups. The preview on the right **is** the image you get.
+
 | # | Control | What it does |
 |---|---|---|
-| 1 | **Both**, **Request**, **Response** | What the image shows |
-| 2 | **Stacked**, **Side by side** | The request above the response, or next to it |
-| 3 | **Focus** | Hides headers and cookies that a finding rarely needs, and shortens long values. [More](#focus-keep-what-the-finding-needs) |
-| 4 | **Parts** | Choose what happens to each header, cookie, parameter and JSON key. [More](#parts-show-shorten-redact-or-hide-anything) |
-| 5 | **Columns** | Wraps lines after this many characters: 120 by default. Leave it empty for no wrapping. The text size never changes, only where lines wrap |
-| 6 | **Trim response to N lines** | Keeps the first lines of the response body (30 by default) and says how many were left out |
-| 7 | **Line numbers** | Numbers each line as in the original. When lines are hidden, the numbers jump, so readers see that something is missing |
-| 8 | **Colours** | Colours the text like Caido's own editor |
-| 9 | **Pretty** request, response | Indents JSON and GraphQL, and puts HTML and XML one tag per line. One box for the request, one for the response. [More](#pretty-readable-bodies) |
-| 10 | **Dark**, **Light** | Caido's dark colours, or dark text on white, which saves ink when printing |
-| 11 | **Frame** | A window frame and a margin around the image. Turn it off if your report adds its own border |
-| 12 | **Copy** | Copies the image, to paste in your report |
-| 13 | **Save** | Saves a PNG file, named after the host, the method and the time |
+| | **Show** | |
+| 1 | **Part**: Both, Request, Response | What the image shows |
+| 2 | **Layout**: Stacked, Side by side | The request above the response, or next to it |
+| 3 | **Pane size**: Fit, Match | **Match** (the default) gives both panes one size: the same width when stacked, the same height side by side. **Fit** makes each pane only as big as its text |
+| | **Bodies** | |
+| 4 | **Request**, **Response**: Raw, Pretty | Indents JSON and GraphQL, and puts HTML and XML one tag per line. One switch for the request, one for the response. [More](#pretty-readable-bodies) |
+| 5 | **Trim response to N lines** | Keeps the first lines of the response body (30 by default) and says how many were left out. Leave it empty to keep them all |
+| | **Hide and redact** | |
+| 6 | **Focus**: Off, On | Hides headers and cookies that a finding rarely needs, and shortens long values. [More](#focus-keep-what-the-finding-needs) |
+| 7 | **Parts…** | Opens the list of headers, cookies, parameters and JSON keys, to choose what happens to each. It says how many you changed. [More](#parts-show-shorten-redact-or-hide-anything) |
+| | **Image** (click to open; closed, it sums up the settings in one line) | |
+| 8 | **Columns** | Wraps lines after this many characters: 120 by default. Leave it empty for no wrapping. The text size never changes, only where lines wrap |
+| 9 | **Line numbers**: Off, On | Numbers each line as in the original. When lines are hidden, the numbers jump, so readers see that something is missing |
+| 10 | **Colours**: Off, On | Colours the text like Caido's own editor |
+| 11 | **Theme**: Dark, Light | Caido's dark colours, or dark text on white, which saves ink when printing |
+| 12 | **Frame**: Off, On | A window frame and a margin around the image. Turn it off if your report adds its own border |
+| | **At the bottom** | |
+| 13 | **Copy** | Copies the image, to paste in your report |
+| 14 | **Save** | Saves a PNG file, named after the host, the method and the time |
 
-The image under the controls **is** the file you get: what you see is what you copy or save.
+What you see is what you copy or save.
 
 Caido remembers your choices for the next screenshots, except Dark and Light, which start like Caido every time.
 
@@ -89,7 +97,7 @@ Focus only changes the image, never the request in Caido.
 
 ## Parts: show, shorten, redact or hide anything
 
-Click **Parts** to see every header, cookie, query or form parameter and JSON key of the request and the response. Choose one of four buttons for each:
+Click **Parts…** to see every header, cookie, query or form parameter and JSON key of the request and the response. Choose one of four buttons for each:
 
 | Button | Result | Example |
 |---|---|---|
@@ -126,13 +134,15 @@ Servers often send JSON and HTML on one long line. **Pretty** is on by default a
 - **HTML and XML** get one tag per line, indented. Text stays on the line of its tag, and so do tags inside text: a reflected `<script>` stays on the line where it was reflected.
 - Form bodies, headers and other text stay as they are.
 
-There is one box for the request and one for the response, so you can show a formatted request next to the raw response, or the other way around.
+There is one switch for the request and one for the response, so you can show a formatted request next to the raw response, or the other way around.
 
 Only white space changes: numbers, escapes and the order of keys stay exactly as sent. A grey `[body formatted]` note tells readers the layout is not byte-for-byte what crossed the wire, and line numbers count the formatted lines. Focus, Parts, Redact and Trim work on the formatted text, so a long ViewState is still shortened and a password still redacted. If a body says it is JSON but is not valid, it stays raw with the note `[not formatted: invalid JSON]`.
 
 ## Layout, colours and printing
 
-**Side by side** puts the response next to the request. Each side keeps the Columns width, so the text never gets smaller:
+**Side by side** puts the response next to the request. Each side keeps the Columns width, so the text never gets smaller.
+
+**Pane size: Match**, the default, makes the two panes look like one block: side by side they have the same height, stacked they have the same width, the width of the wider one. The image is never wider than its text needs. Choose **Fit** to give each pane its own size:
 
 ![A reflected cross-site scripting request and its HTML response, side by side, with HTML colours](docs/images/example-side.png)
 
