@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- **Pretty**: JSON indented, GraphQL queries one field per line, HTML and XML one tag per line, with a `[body formatted]` note. On by default, with a separate box for the request and the response. Only white space changes, and tags inside text stay on their line, so a reflected payload is never split
+- `.ASPXAUTH` and the ASP.NET Core sign-in cookies are redacted by default
+- Fixed: a value set to **Redact** in Parts went back to automatic when the window was opened again
+
 ## [0.1.0]
 
 First version.

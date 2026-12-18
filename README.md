@@ -10,6 +10,7 @@ Report-ready images of an HTTP request and its response, for [Caido](https://cai
 - [Focus: keep what the finding needs](#focus-keep-what-the-finding-needs)
 - [Parts: show, shorten, redact or hide anything](#parts-show-shorten-redact-or-hide-anything)
 - [Secrets are redacted](#secrets-are-redacted)
+- [Pretty: readable bodies](#pretty-readable-bodies)
 - [Layout, colours and printing](#layout-colours-and-printing)
 - [Checklist before you share an image](#checklist-before-you-share-an-image)
 - [Something is not working](#something-is-not-working)
@@ -56,10 +57,11 @@ In Replay, the image shows the request **as it was sent**, so that it matches it
 | 6 | **Trim response to N lines** | Keeps the first lines of the response body (30 by default) and says how many were left out |
 | 7 | **Line numbers** | Numbers each line as in the original. When lines are hidden, the numbers jump, so readers see that something is missing |
 | 8 | **Colours** | Colours the text like Caido's own editor |
-| 9 | **Dark**, **Light** | Caido's dark colours, or dark text on white, which saves ink when printing |
-| 10 | **Frame** | A window frame and a margin around the image. Turn it off if your report adds its own border |
-| 11 | **Copy** | Copies the image, to paste in your report |
-| 12 | **Save** | Saves a PNG file, named after the host, the method and the time |
+| 9 | **Pretty** request, response | Indents JSON and GraphQL, and puts HTML and XML one tag per line. One box for the request, one for the response. [More](#pretty-readable-bodies) |
+| 10 | **Dark**, **Light** | Caido's dark colours, or dark text on white, which saves ink when printing |
+| 11 | **Frame** | A window frame and a margin around the image. Turn it off if your report adds its own border |
+| 12 | **Copy** | Copies the image, to paste in your report |
+| 13 | **Save** | Saves a PNG file, named after the host, the method and the time |
 
 The image under the controls **is** the file you get: what you see is what you copy or save.
 
@@ -109,12 +111,24 @@ Click **Parts** to see every header, cookie, query or form parameter and JSON ke
 Without you doing anything, these values are replaced by `[redacted]`:
 
 - `Authorization`, `Proxy-Authorization` and `X-Api-Key`. The scheme stays: `Authorization: Bearer [redacted]`
-- Headers, cookies, parameters and JSON keys whose names say they hold a secret, such as `password`, `pass`, `access_token`, `apiKey`, `client_secret`, `ASP.NET_SessionId` or `PHPSESSID`. Names that only describe a secret, such as `token_type`, are kept
+- Headers, cookies, parameters and JSON keys whose names say they hold a secret, such as `password`, `pass`, `access_token`, `apiKey`, `client_secret`, `ASP.NET_SessionId`, `.ASPXAUTH` or `PHPSESSID`. Names that only describe a secret, such as `token_type`, are kept
 - In `Set-Cookie`, only the value: the attributes stay, because `Secure` and `HttpOnly` are often the finding. `Set-Cookie: ASP.NET_SessionId=[redacted]; path=/; HttpOnly`
 
 Redaction works **with Focus off too**: turning Focus off shows everything else, never the secrets. If your finding needs a secret, such as a token signed with `alg: none`, set it to **Show** in **Parts**.
 
 The image is drawn from the text, so a redacted value is never in the file. It cannot be recovered the way a blurred or covered screenshot sometimes can.
+
+## Pretty: readable bodies
+
+Servers often send JSON and HTML on one long line. **Pretty** is on by default and lays the body out as an editor would:
+
+- **JSON** is indented, one value per line. The query of a **GraphQL** request is broken into one field per line, inside its string.
+- **HTML and XML** get one tag per line, indented. Text stays on the line of its tag, and so do tags inside text: a reflected `<script>` stays on the line where it was reflected.
+- Form bodies, headers and other text stay as they are.
+
+There is one box for the request and one for the response, so you can show a formatted request next to the raw response, or the other way around.
+
+Only white space changes: numbers, escapes and the order of keys stay exactly as sent. A grey `[body formatted]` note tells readers the layout is not byte-for-byte what crossed the wire, and line numbers count the formatted lines. Focus, Parts, Redact and Trim work on the formatted text, so a long ViewState is still shortened and a password still redacted. If a body says it is JSON but is not valid, it stays raw with the note `[not formatted: invalid JSON]`.
 
 ## Layout, colours and printing
 

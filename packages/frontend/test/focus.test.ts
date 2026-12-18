@@ -292,3 +292,68 @@ describe("redact", () => {
     ]);
   });
 });
+
+describe("pretty", () => {
+  const API = [
+    "POST /graphql HTTP/1.1",
+    "Host: shop.test",
+    "Content-Type: application/json",
+    "",
+    '{"query":"query { me { email } }","password":"hunter2","id":12345678901234567890}',
+  ].join("\r\n");
+  const HTML = [
+    "HTTP/1.1 200 OK",
+    "Content-Type: text/html",
+    "",
+    "<ul><li>a</li><li>b</li></ul>",
+  ].join("\r\n");
+
+  it("formats the body, says so, and keeps redacting", () => {
+    const shown = text(render(messageFromText(API), "request", { ...on, pretty: true }).pieces);
+    expect(shown).toContain("{[body formatted]}\r\n{\n");
+    expect(shown).toContain('  "password": "{[redacted]}",');
+    expect(shown).toContain('  "id": 12345678901234567890');
+    expect(shown).toContain('  "query": "query {\n    me {\n      email\n    }\n  }",');
+  });
+
+  it("is off unless asked for, part by part", () => {
+    const raw = text(render(messageFromText(HTML), "response", off).pieces);
+    expect(raw).toBe(HTML);
+    const pretty = text(render(messageFromText(HTML), "response", { ...off, pretty: true }).pieces);
+    expect(pretty).toBe(
+      "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n{[body formatted]}\r\n<ul>\n  <li>a</li>\n  <li>b</li>\n</ul>",
+    );
+  });
+
+  it("numbers the formatted lines, not the note", () => {
+    const rows = toRows(render(messageFromText(HTML), "response", { ...off, pretty: true }).pieces);
+    expect(rows.map((r) => r.number)).toEqual([1, 2, 3, undefined, 4, 5, 6, 7]);
+  });
+
+  it("trims the formatted lines", () => {
+    const shown = text(
+      render(messageFromText(HTML), "response", { ...off, lines: 2, pretty: true }).pieces,
+    );
+    expect(shown).toContain("<ul>\n  <li>a</li>");
+    expect(shown).not.toContain("<li>b</li>");
+  });
+
+  it("says when JSON cannot be formatted and shows it as it is", () => {
+    const broken = API.replace(/\}$/, "");
+    const shown = text(render(messageFromText(broken), "request", { ...off, pretty: true }).pieces);
+    expect(shown).toContain("{[not formatted: invalid JSON]}\r\n");
+    expect(shown).toContain('"id":12345678901234567890');
+  });
+
+  it("leaves a form body alone", () => {
+    expect(text(render(messageFromText(REQUEST), "request", { ...off, pretty: true }).pieces)).toBe(REQUEST);
+  });
+});
+
+describe("ASP.NET sign-in cookies", () => {
+  it("are secrets", () => {
+    for (const name of [".ASPXAUTH", ".AspNetCore.Identity.Application", ".AspNetCore.Cookies", ".AspNetCore.Antiforgery.Xy7"])
+      expect(isSecret(name), name).toBe(true);
+    expect(isSecret(".AspNetCore.Culture")).toBe(false);
+  });
+});

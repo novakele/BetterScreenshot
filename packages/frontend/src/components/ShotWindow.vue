@@ -43,6 +43,8 @@ type Stored = {
   lines?: number;
   numbers?: boolean;
   colours?: boolean;
+  prettyRequest?: boolean;
+  prettyResponse?: boolean;
   frame?: boolean;
 };
 const stored = (sdk.storage.get() ?? {}) as Stored;
@@ -56,7 +58,10 @@ const upgrade = (saved: Record<string, unknown> | undefined): Choices =>
     Object.entries(saved ?? {}).flatMap(([key, value]): [string, Mode][] => {
       if (value === true) return [[key, "show"]];
       if (value === false) return [[key, "hide"]];
-      return value === "show" || value === "shorten" || value === "hide"
+      return value === "show" ||
+        value === "shorten" ||
+        value === "redact" ||
+        value === "hide"
         ? [[key, value]]
         : [];
     }),
@@ -68,6 +73,8 @@ const lines = ref(stored.lines ?? 30);
 const frame = ref(stored.frame ?? true);
 const numbers = ref(stored.numbers ?? true);
 const colours = ref(stored.colours ?? true);
+const prettyRequest = ref(stored.prettyRequest ?? true);
+const prettyResponse = ref(stored.prettyResponse ?? true);
 // Always starts like Caido, so a choice made for one report is not kept.
 const scheme = ref<Scheme>(caidoScheme());
 const choosing = ref(false);
@@ -83,6 +90,8 @@ watch(
     lines,
     numbers,
     colours,
+    prettyRequest,
+    prettyResponse,
     frame,
   ],
   () =>
@@ -96,6 +105,8 @@ watch(
       lines: lines.value,
       numbers: numbers.value,
       colours: colours.value,
+      prettyRequest: prettyRequest.value,
+      prettyResponse: prettyResponse.value,
       frame: frame.value,
     } satisfies Stored),
 );
@@ -137,13 +148,19 @@ const rendered = computed(() => {
     parts.push({
       part: "request",
       title: "Request",
-      result: render(exchange.request, "request", options),
+      result: render(exchange.request, "request", {
+        ...options,
+        pretty: prettyRequest.value,
+      }),
     });
   if (show.value !== "request" && exchange.response)
     parts.push({
       part: "response",
       title: "Response",
-      result: render(exchange.response, "response", options),
+      result: render(exchange.response, "response", {
+        ...options,
+        pretty: prettyResponse.value,
+      }),
     });
   return parts;
 });
@@ -389,6 +406,28 @@ const toggleClass = (on: boolean) =>
         <input v-model="colours" type="checkbox" data-testid="colours" />
         Colours
       </label>
+      <span
+        class="flex items-center gap-2"
+        title="Indent JSON and GraphQL, one tag per line for HTML and XML. Only white space changes"
+      >
+        Pretty
+        <label class="flex items-center gap-1 cursor-pointer">
+          <input
+            v-model="prettyRequest"
+            type="checkbox"
+            data-testid="pretty-request"
+          />
+          request
+        </label>
+        <label class="flex items-center gap-1 cursor-pointer">
+          <input
+            v-model="prettyResponse"
+            type="checkbox"
+            data-testid="pretty-response"
+          />
+          response
+        </label>
+      </span>
     </div>
 
     <div

@@ -1,5 +1,7 @@
 import type { Message } from "shared";
 
+import { prettify } from "./pretty";
+
 import type { Role } from "@/highlight";
 
 /** A piece of text to show. Markers say what was left out. */
@@ -40,6 +42,8 @@ export type Options = {
   choices: Choices;
   /** Lines of response body to keep, or 0 to keep it all. */
   lines: number;
+  /** Format the body: JSON indented, HTML and XML one tag per line. */
+  pretty?: boolean;
 };
 export type Rendered = { pieces: Piece[]; choices: Choice[] };
 
@@ -77,6 +81,8 @@ const SECRET_WORDS = new Set([
   "phpsessid",
   "jsessionid",
   "sid",
+  "aspxauth",
+  "antiforgery",
   "sessionid",
   "auth",
   "authorization",
@@ -120,7 +126,11 @@ export function isSecret(name: string): boolean {
       SECRET_WORDS.has(w) ||
       (w === "api" && words[i + 1] === "key") ||
       (w === "private" && words[i + 1] === "key") ||
-      (w === "client" && words[i + 1] === "secret"),
+      (w === "client" && words[i + 1] === "secret") ||
+      // ASP.NET Core sign-in cookies: .AspNetCore.Identity.Application
+      (w === "core" &&
+        words[i - 1] === "net" &&
+        (words[i + 1] === "identity" || words[i + 1] === "cookies")),
   );
 }
 /** Redact these headers' values even though their names do not say so. */
@@ -377,7 +387,7 @@ function trim(pieces: Piece[], keepLines: number): Piece[] {
 export function render(
   message: Message,
   part: Part,
-  { focus, choices, lines: keepLines }: Options,
+  { focus, choices, lines: keepLines, pretty = false }: Options,
 ): Rendered {
   const out = new Builder();
   const list: Choice[] = [];
@@ -527,12 +537,19 @@ export function render(
   }
   out.add(message.separator);
 
-  if (message.note !== undefined) {
-    out.add(message.note, true);
-    if (message.body !== "") out.added(lastEnd);
-  }
   const type = /^content-type:\s*([^\r\n]*)/im.exec(message.head)?.[1] ?? "";
-  const body = message.body;
+  let body = message.body;
+  const notes = message.note === undefined ? [] : [message.note];
+  // A body cut short is not whole JSON or HTML: show it as it is.
+  if (pretty && message.cut !== true) {
+    const formatted = prettify(body, type);
+    if (formatted.kind === "formatted") body = formatted.text;
+    if (formatted.kind !== "unchanged") notes.push(formatted.note);
+  }
+  for (const note of notes) {
+    out.add(note, true);
+    if (body !== "") out.added(lastEnd);
+  }
   findParams(
     body,
     /json/i.test(type) || /^\s*[{[]/.test(body),

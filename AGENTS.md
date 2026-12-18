@@ -30,6 +30,7 @@ The build writes `dist/plugin_package.zip`.
 | `packages/frontend/src/commands.ts` | The command, the command palette entry and the three right-click menus |
 | `packages/frontend/src/load.ts` | Turns the right-click context into an `Exchange`, with notes for the user |
 | `packages/frontend/src/focus.ts` | `render()`: what Focus, Parts and Trim hide, as pieces with grey markers. Pieces carry the line breaks of the original they stand for, so `toRows()` can number lines as in the original |
+| `packages/frontend/src/pretty.ts` | Pretty: reformats JSON (GraphQL query included), HTML and XML by changing white space only. Never parse and re-print values: big numbers and escapes must stay as sent |
 | `packages/frontend/src/highlight.ts` | Colours: gives each piece a role, drawn with Caido's `--color-syntax-<role>` |
 | `packages/frontend/src/components/ShotWindow.vue` | The window: controls, settings in `sdk.storage`, hidden panes, preview, Copy, Save |
 | `packages/frontend/src/screenshot.ts` | Measures the text of the hidden panes and draws the PNG. Copied from Tagvertor |
@@ -47,6 +48,7 @@ The window renders the panes as real HTML in a hidden box teleported to `<body>`
 - Parts are keyed by name: `request:header:x`, `request:cookie:x`, `response:header:x`, `response:cookie:x`, and `param:x` for query, form and JSON names, which applies to both messages. Only choices that differ from the automatic one are stored. Version 0.1.0 stored `true`/`false`; `upgrade()` in `ShotWindow.vue` reads both.
 - Colours: `highlight()` runs on the pieces after Focus, on the text as shown, so markers never break it. A span carries `data-role`, `capture()` reads it, and `palette()` reads `--color-syntax-<role>` for the scheme drawn. Roles follow what Caido's own editor colours: check them after a Caido upgrade.
 - Redact is the only choice that applies with Focus off: it is for safety, Focus is for room. `isSecret()` guesses from the words of a name; keep its tests up to date when you change the word lists. The marker never says the length.
+- Pretty runs in `render()` before Parts, Focus and Trim, separately for each part (`prettyRequest`, `prettyResponse`). Its note is a marker, so it has no line number. HTML: tags inside text stay on the text's line, so a reflected payload is never split across lines.
 - Line numbers: any piece that hides or adds line breaks must say how many original breaks it stands for (`lines`), or the numbers after it are wrong. `Builder.skip()` and `Builder.added()` exist for that.
 
 ## Caido behaviour to know
