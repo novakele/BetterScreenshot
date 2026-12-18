@@ -288,6 +288,9 @@ const stageStyle = computed(() => ({
   zIndex: "-1",
 }));
 
+/** Never taller than the screen, less Caido's dialog title and margins. */
+const windowStyle = { maxHeight: "calc(100vh - 11rem)" };
+
 const panes = useTemplateRef<HTMLElement[]>("panes");
 const image = ref<string>();
 /** The image's size on screen: one image pixel per two screen pixels. */
@@ -365,11 +368,12 @@ const lineCount = (event: Event) => {
 <template>
   <div
     class="w-300 max-w-full p-1 flex flex-col gap-3"
+    :style="windowStyle"
     data-testid="shot-window"
   >
-    <div class="flex gap-4 min-h-0">
+    <div class="flex-1 flex gap-4 min-h-0">
       <aside
-        class="w-72 shrink-0 pr-4 border-r border-line-subtle flex flex-col gap-5"
+        class="w-72 shrink-0 pr-4 border-r border-line-subtle flex flex-col gap-5 min-h-0 overflow-y-auto"
         aria-label="Settings"
         data-testid="settings"
       >
@@ -564,7 +568,11 @@ const lineCount = (event: Event) => {
           </section>
         </template>
 
-        <div v-else class="flex flex-col gap-3 min-h-0" data-testid="parts">
+        <div
+          v-else
+          class="flex-1 flex flex-col gap-3 min-h-0"
+          data-testid="parts"
+        >
           <button
             type="button"
             class="self-start cursor-pointer text-fg-secondary"
@@ -589,7 +597,7 @@ const lineCount = (event: Event) => {
             class="px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
             data-testid="parts-filter"
           />
-          <div class="max-h-120 overflow-auto flex flex-col gap-3 pr-1">
+          <div class="flex-1 min-h-0 overflow-auto flex flex-col gap-3 pr-1">
             <div
               v-for="group in groups"
               :key="group.title"
@@ -630,7 +638,7 @@ const lineCount = (event: Event) => {
         </div>
       </aside>
 
-      <div class="flex-1 min-w-0 flex flex-col gap-2">
+      <div class="flex-1 min-w-0 min-h-0 flex flex-col gap-2">
         <p
           v-for="note in notes"
           :key="note"
@@ -640,7 +648,7 @@ const lineCount = (event: Event) => {
           <i class="fas fa-circle-info"></i> {{ note }}
         </p>
         <div
-          class="max-h-160 overflow-auto rounded border border-line-subtle bg-surface-subtle p-3"
+          class="flex-1 min-h-0 overflow-auto rounded border border-line-subtle bg-surface-subtle p-3"
         >
           <img
             v-if="image"
