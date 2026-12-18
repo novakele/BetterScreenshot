@@ -1,13 +1,18 @@
 # BetterScreenshot
 
-Report-ready images of a request and its response, for [Caido](https://caido.io). Right-click a request, hide what does not matter, wrap at 120 columns, and copy or save a clean image.
+Report-ready images of an HTTP request and its response, for [Caido](https://caido.io). Right-click a request, and BetterScreenshot hides the noise, redacts secrets, adds line numbers and colours, and wraps the text at 120 columns. Copy the image into your report or save it as a PNG.
+
+![Right-click a request in HTTP History, choose Take a screenshot, and save the image](docs/images/take.gif)
 
 - [Install](#install)
 - [Take your first screenshot](#take-your-first-screenshot)
 - [The Screenshot window](#the-screenshot-window)
-- [Focus: what is hidden](#focus-what-is-hidden)
+- [Focus: keep what the finding needs](#focus-keep-what-the-finding-needs)
+- [Parts: show, shorten, redact or hide anything](#parts-show-shorten-redact-or-hide-anything)
+- [Secrets are redacted](#secrets-are-redacted)
+- [Layout, colours and printing](#layout-colours-and-printing)
+- [Checklist before you share an image](#checklist-before-you-share-an-image)
 - [Something is not working](#something-is-not-working)
-- [Build from source](#build-from-source)
 
 ## Install
 
@@ -17,80 +22,124 @@ You need Caido. BetterScreenshot was tested on version 0.60.1.
 2. In Caido, open **Plugins** in the left sidebar, then click **Install Package** and choose the zip.
 3. Open the **Installed** tab. BetterScreenshot should be listed.
 
-BetterScreenshot has no page of its own. It adds **Take a screenshot** to the right-click menus.
+BetterScreenshot has no page or button of its own. It adds **Take a screenshot** to the right-click menus, and to the command palette.
 
 ## Take your first screenshot
 
-1. Right-click a request in **HTTP History** or **Search**. In **Replay**, right-click inside the request or the response.
+1. Find the request:
+   - **HTTP History** or **Search**: right-click its row.
+   - **Replay**: right-click inside the request or the response. You can also open the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) and run **Take a screenshot**.
 2. Choose **Plugins** → **BetterScreenshot** → **Take a screenshot**.
 
    ![The right-click menu in HTTP History, open on Plugins, BetterScreenshot, Take a screenshot](docs/images/menu.png)
 
-3. The **Screenshot** window shows the image. Change what you need, described below.
-4. Click **Copy** to paste it in your report, or **Save** for a PNG file.
+3. The **Screenshot** window opens with the image already made. The defaults suit most reports: you can often go straight to the next step.
+4. Click **Copy** and paste the image into your report, or click **Save** for a PNG file.
 
-![The Screenshot window with its controls and the preview of the image](docs/images/window.png)
+This is the saved image. Secrets are redacted, headers that rarely matter are hidden, and grey notes say what was left out:
 
-This is the saved image:
+![A login request and its 302 response, with line numbers, colours, redacted session cookies and a shortened ViewState](docs/images/example.png)
 
-![A request and its response, with line numbers, hidden headers and a shortened ViewState marked in grey](docs/images/example.png)
-
-You can also open the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) in Replay and run **Take a screenshot**.
-
-> [!WARNING]
-> Check the image for session tokens, passwords and client data before you share it. BetterScreenshot redacts the secrets it recognises by name, but it can miss one with an unusual name, and it cannot recognise client data.
+In Replay, the image shows the request **as it was sent**, so that it matches its response. If you edited the request after sending it, the window says so: send it again to capture your edits.
 
 ## The Screenshot window
 
-| Control | What it does |
-|---|---|
-| **Both**, **Request**, **Response** | What the image shows |
-| **Stacked**, **Side by side** | Request above the response, or next to it |
-| **Focus** | Hides headers and cookies that a finding rarely needs, and shortens long values in the request and the response. On by default |
-| **Parts** | Lists every header, cookie, parameter and JSON key. Choose **Show**, **Shorten**, **Redact** or **Hide** for each one. Choices are remembered by name for the next screenshots: set `__VIEWSTATE` to Hide once and it is hidden everywhere, even when the response repeats it. **Filter** finds a part by name, **Reset** goes back to the defaults |
-| **Columns** | Wraps the text after this many characters: 120 by default. Empty: no wrapping. The text size never changes |
-| **Trim response to N lines** | Keeps the first lines of the response body (30 by default) and says how many were left out |
-| **Dark**, **Light** | Caido's dark colours, or dark text on white, which saves ink when printing |
-| **Line numbers** | Numbers each line as it is in the original. When lines are hidden, the numbers jump, so readers can see that something is missing. On by default |
-| **Colours** | Colours the request and response like Caido's own editor: method, header names, cookies, parameters, JSON and HTML. The colours follow Dark and Light, and turn to shades of grey on a black-and-white printer. Turn it off for plain text. On by default |
-| **Frame** | A window frame and margin around the image. Turn it off if your report adds its own border |
+![The Screenshot window with each control numbered](docs/images/window.png)
 
-Caido remembers your choices, except the colours, which start like Caido every time.
+| # | Control | What it does |
+|---|---|---|
+| 1 | **Both**, **Request**, **Response** | What the image shows |
+| 2 | **Stacked**, **Side by side** | The request above the response, or next to it |
+| 3 | **Focus** | Hides headers and cookies that a finding rarely needs, and shortens long values. [More](#focus-keep-what-the-finding-needs) |
+| 4 | **Parts** | Choose what happens to each header, cookie, parameter and JSON key. [More](#parts-show-shorten-redact-or-hide-anything) |
+| 5 | **Columns** | Wraps lines after this many characters: 120 by default. Leave it empty for no wrapping. The text size never changes, only where lines wrap |
+| 6 | **Trim response to N lines** | Keeps the first lines of the response body (30 by default) and says how many were left out |
+| 7 | **Line numbers** | Numbers each line as in the original. When lines are hidden, the numbers jump, so readers see that something is missing |
+| 8 | **Colours** | Colours the text like Caido's own editor |
+| 9 | **Dark**, **Light** | Caido's dark colours, or dark text on white, which saves ink when printing |
+| 10 | **Frame** | A window frame and a margin around the image. Turn it off if your report adds its own border |
+| 11 | **Copy** | Copies the image, to paste in your report |
+| 12 | **Save** | Saves a PNG file, named after the host, the method and the time |
 
-**Copy** only works when Caido is opened on `localhost`, over HTTPS, or in the desktop app: browsers do not allow pages to copy images otherwise. On a plain-HTTP address, right-click the preview and choose your browser's **Copy image**, or use **Save**.
+The image under the controls **is** the file you get: what you see is what you copy or save.
+
+Caido remembers your choices for the next screenshots, except Dark and Light, which start like Caido every time.
+
+**Copy** only works when Caido is opened on `localhost`, over HTTPS, or in the desktop app: browsers do not let pages copy images otherwise. On a plain-HTTP address, right-click the image and choose your browser's **Copy image**, or use **Save**.
 
 Everything happens inside Caido. BetterScreenshot sends nothing anywhere and loads nothing from the internet.
 
-## Focus: what is hidden
+## Focus: keep what the finding needs
 
-Each hidden part leaves a marker in grey italics, such as `[13 headers hidden]` or `[4,252 characters hidden]`, so readers know something was left out. With line numbers on, the numbers skip the hidden lines.
+A real request has many headers, cookies and long values that hide the part your finding is about. **Focus** is on by default and keeps what a reader needs:
 
-| Part | Kept by default | Hidden by default |
+![Focus turns a long request, with every header and a long ViewState, into a short one with grey notes](docs/images/focus.gif)
+
+| Part | Kept | Hidden or shortened |
 |---|---|---|
-| Request | First line, `Host`, `Content-Type` | Other headers and every cookie |
+| Request | First line, `Host`, `Content-Type` | Other headers and cookies, with a note such as `[6 headers hidden]` |
 | Response | Status line, `Location`, `Content-Type`, `Content-Length` | Other headers, including `Set-Cookie` |
-| Both | Short parameter and JSON values | Values over 64 characters, such as a ViewState or a token, are shortened |
-| Request values | Short values | Values over 64 characters in the query and the body, such as `__VIEWSTATE`, are shortened |
+| Values in both | Short parameter and JSON values | Values over 64 characters, such as a ViewState: `[2,096 characters hidden]` |
 
-### Secrets are redacted
+Every hidden part leaves a note in grey italics, so readers know something was left out. With **Line numbers** on, the numbers jump over hidden lines (2, 6, 10…).
 
-Some values are replaced by `[redacted]`, which keeps the name but not the value or its length:
+Focus only changes the image, never the request in Caido.
+
+## Parts: show, shorten, redact or hide anything
+
+Click **Parts** to see every header, cookie, query or form parameter and JSON key of the request and the response. Choose one of four buttons for each:
+
+| Button | Result | Example |
+|---|---|---|
+| **Show** | As it is | `"email": "alex.martin@shop.test"` |
+| **Shorten** | The name, and how long the value was | `__VIEWSTATE=[2,096 characters hidden]` |
+| **Redact** | The name, without the value or its length | `"email": "[redacted]"` |
+| **Hide** | Nothing, but a note says it was there | `[1 parameter hidden]` |
+
+![Parts: filter by name, redact the email of a JSON response, hide its items](docs/images/parts.gif)
+
+- Type in **Filter** to find a part by name.
+- Choices are **remembered by name** for the next screenshots. Hide `__VIEWSTATE` once and it stays hidden, in every request, and in responses that repeat it.
+- A parameter choice applies to the request **and** the response. If a server echoes your payload or a token, it is handled in both.
+- **Reset** goes back to the defaults.
+- Show, Shorten and Hide only apply while Focus is on. Redact always applies.
+
+## Secrets are redacted
+
+Without you doing anything, these values are replaced by `[redacted]`:
 
 - `Authorization`, `Proxy-Authorization` and `X-Api-Key`. The scheme stays: `Authorization: Bearer [redacted]`
-- Headers, cookies, parameters and JSON keys whose names say they hold a secret, such as `password`, `access_token`, `apiKey`, `ASP.NET_SessionId` or `PHPSESSID`. Names such as `token_type` are not redacted
-- `Set-Cookie` keeps its attributes, because `Secure` and `HttpOnly` are often the finding: `Set-Cookie: sess=[redacted]; Path=/; HttpOnly`
+- Headers, cookies, parameters and JSON keys whose names say they hold a secret, such as `password`, `pass`, `access_token`, `apiKey`, `client_secret`, `ASP.NET_SessionId` or `PHPSESSID`. Names that only describe a secret, such as `token_type`, are kept
+- In `Set-Cookie`, only the value: the attributes stay, because `Secure` and `HttpOnly` are often the finding. `Set-Cookie: ASP.NET_SessionId=[redacted]; path=/; HttpOnly`
 
-Redaction works **with Focus off too**: turning Focus off shows everything else, never the secrets. If a finding needs one, such as a token signed with `alg: none`, set it to **Show** in **Parts**. You can also set any part to **Redact** yourself.
+Redaction works **with Focus off too**: turning Focus off shows everything else, never the secrets. If your finding needs a secret, such as a token signed with `alg: none`, set it to **Show** in **Parts**.
 
 The image is drawn from the text, so a redacted value is never in the file. It cannot be recovered the way a blurred or covered screenshot sometimes can.
 
-Use **Parts** to show a hidden header or a cookie such as your session, to hide one that is kept, or to shorten a value: for example, keep the name of a session cookie and hide its value.
+## Layout, colours and printing
+
+**Side by side** puts the response next to the request. Each side keeps the Columns width, so the text never gets smaller:
+
+![A reflected cross-site scripting request and its HTML response, side by side, with HTML colours](docs/images/example-side.png)
+
+**Light** gives dark text on white, which saves ink when a client prints the report. Colours become shades of grey on a black-and-white printer:
+
+![An API request with a redacted bearer token and its JSON response, in light colours](docs/images/example-light.png)
+
+**Colours** follow Caido's own editor: the method, header names, cookies, parameters, JSON and HTML each have their colour, in both Dark and Light. Other bodies stay plain. Turn **Colours** off for black-and-white text.
 
 Bodies are made readable when they can be:
 
 - Caido usually stores responses already decompressed. If a body is still compressed with `gzip` or `deflate`, it is shown decompressed, with a note. Brotli (`br`) cannot be decompressed yet: the image says so.
 - Images, fonts and other binary bodies are replaced by `[binary body, N bytes]`.
 - Invalid UTF-8 bytes are shown as `\xNN`.
+
+## Checklist before you share an image
+
+- [ ] The request and the response show what the finding is about: turn Focus off or use **Parts** if something is missing.
+- [ ] No session, token or password is visible. BetterScreenshot redacts what it recognises by name, but a secret with an unusual name, such as `X-Shop-Key`, can be missed: set it to **Redact** in **Parts**.
+- [ ] No client data is visible, such as names, emails or addresses in a response. BetterScreenshot cannot recognise those: use **Redact** or **Hide**.
+- [ ] Light colours if the report will be printed.
 
 ## Something is not working
 
