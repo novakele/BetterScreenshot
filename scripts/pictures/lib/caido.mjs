@@ -74,12 +74,16 @@ export async function uninstallPlugin(manifestId) {
     await graphql("mutation($i: ID!) { uninstallPluginPackage(id: $i) { deletedId } }", { i: p.id });
 }
 
-/** Install a plugin_package.zip through the API (the pictures of installing use the UI instead). */
+/**
+ * Install a plugin_package.zip through the API (the pictures of installing use the UI instead).
+ * Caido 0.60 refuses, with PERMISSION_DENIED, to replace a plugin that is already installed:
+ * uninstall it first, which also deletes its settings.
+ */
 export async function installPlugin(zip) {
   token ??= await guestToken();
   const form = new FormData();
   form.append("operations", JSON.stringify({
-    query: "mutation($i: InstallPluginPackageInput!) { installPluginPackage(input: $i) { package { id version } error { __typename } } }",
+    query: "mutation($i: InstallPluginPackageInput!) { installPluginPackage(input: $i) { package { id version } error { __typename ... on OtherUserError { code } } } }",
     variables: { i: { source: { file: null }, force: true } },
   }));
   form.append("map", JSON.stringify({ 0: ["variables.i.source.file"] }));
