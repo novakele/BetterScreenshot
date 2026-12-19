@@ -9,8 +9,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openCaido } from "./lib/caido.mjs";
-import { click, mark, move, recorder, unmark } from "./lib/record.mjs";
+import {
+  click,
+  mark,
+  move,
+  openCaido,
+  recorder,
+  unmark,
+} from "caido-pictures";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const out = (name) => path.join(repo, "docs/images", name);

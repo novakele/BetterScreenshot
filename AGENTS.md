@@ -74,7 +74,7 @@ Tested on Linux only so far.
 
 ## README pictures
 
-Retake them with `scripts/pictures/` (see its README): `prepare.mjs` fills a fresh test Caido with four made-up requests, `pictures.mjs` takes every picture or the steps you name, `lib/check.mjs` checks Caido's limits (WebP quality falls until each image fits in 100 KiB; a GIF over 40 million pixels or a README over 2 MiB fails the build). `lib/` is copied from `caido-plugin-design/tools/readme-media`: fix it there first.
+Retake them with `scripts/pictures/` (see its README): `prepare.mjs` fills a fresh test Caido with four made-up requests, `pictures.mjs` takes every picture or the steps you name, `pnpm check` checks Caido's limits (WebP quality falls until each image fits in 100 KiB; a GIF over 40 million pixels or a README over 2 MiB fails the build). The engine comes from the shared `caido-pictures` package (`git.breakme.ca/reparationlanglois/Caido-pictures`), imported by name — fix it there, then bump its version in `scripts/pictures/package.json`. `server.mjs` stays here: it serves fixed made-up responses (not the shared echo server), so screenshots always show the same content.
 
 ## Release
 

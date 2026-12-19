@@ -6,7 +6,7 @@
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { installPlugin, routeHost, sendThroughProxy, uninstallPlugin, useNewProject } from "./lib/caido.mjs";
+import { installPlugin, routeHost, sendThroughProxy, uninstallPlugin, useNewProject } from "caido-pictures";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const base = `http://shop.test:${process.env.SHOP_PORT ?? 9081}`;

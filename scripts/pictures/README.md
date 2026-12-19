@@ -2,7 +2,7 @@
 
 Retakes every picture and GIF in BetterScreenshot's README from a real Caido, with made-up requests on `shop.test`. Retake them whenever visible text or layout changes.
 
-`lib/` is copied from the `tools/readme-media` folder of the `caido-plugin-design` repo, which explains the tools and the rules for pictures. Improve them there, then copy them here again.
+The engine — Caido helpers, recording and the store-limit check — comes from the shared [`caido-pictures`](https://git.breakme.ca/reparationlanglois/Caido-pictures) package. Fix it there, then bump its version in `package.json`. The three files here are specific to BetterScreenshot: `prepare.mjs` (the fixture), `pictures.mjs` (the steps), and `server.mjs` (a server that gives fixed, made-up responses, so the screenshots always show the same content — this is *not* the shared echo server).
 
 ## Once
 
@@ -19,10 +19,10 @@ Start a fresh Caido on an empty folder, with guests allowed, never one with clie
 From `scripts/pictures`, after `pnpm build` at the root of the repo:
 
 ```bash
-node server.mjs &          # made-up responses, on 127.0.0.1:9081
-node prepare.mjs           # new project, 4 requests in HTTP History, installs BetterScreenshot
-node pictures.mjs          # takes every picture
-node lib/check.mjs ../../README.md
+node server.mjs &    # made-up responses, on 127.0.0.1:9081 (BetterScreenshot's own)
+node prepare.mjs     # new project, 4 requests in HTTP History, installs BetterScreenshot
+node pictures.mjs    # takes every picture
+pnpm check           # checks the README images against Caido's limits
 ```
 
 `node pictures.mjs take focus` retakes only those steps. The steps: `menu window take focus parts examples`. Each starts by setting the window back to the defaults.
