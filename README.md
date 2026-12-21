@@ -6,6 +6,8 @@ Report-ready images of an HTTP request and its response, for [Caido](https://cai
 
 - [Take your first screenshot](#take-your-first-screenshot)
 - [The Screenshot window](#the-screenshot-window)
+- [Profiles: save your settings](#profiles-save-your-settings)
+- [Annotate: box what matters](#annotate-box-what-matters)
 - [Focus: keep what the finding needs](#focus-keep-what-the-finding-needs)
 - [Parts: show, shorten, redact or hide anything](#parts-show-shorten-redact-or-hide-anything)
 - [Secrets are redacted](#secrets-are-redacted)
@@ -41,25 +43,29 @@ The settings are on the left, in four groups. The preview on the right **is** th
 
 | # | Control | What it does |
 |---|---|---|
+| | **Profiles** | |
+| 1 | **Profile** dropdown, **New**, **Update**, **Rename**, **Delete**, **Import**, **Export** | Save the current settings as a named preset and apply it later. [More](#profiles-save-your-settings) |
 | | **Show** | |
-| 1 | **Part**: Both, Request, Response | What the image shows |
-| 2 | **Layout**: Stacked, Side by side | The request above the response, or next to it |
-| 3 | **Pane size**: Fit, Match | **Match** (the default) gives both panes one size: the same width when stacked, the same height side by side. **Fit** makes each pane only as big as its text |
+| 2 | **Part**: Both, Request, Response | What the image shows |
+| 3 | **Layout**: Stacked, Side by side | The request above the response, or next to it |
+| 4 | **Pane size**: Fit, Match | **Match** (the default) gives both panes one size: the same width when stacked, the same height side by side. **Fit** makes each pane only as big as its text |
 | | **Bodies** | |
-| 4 | **Request**, **Response**: Raw, Pretty | Indents JSON and GraphQL, and puts HTML and XML one tag per line. One switch for the request, one for the response. [More](#pretty-readable-bodies) |
-| 5 | **Trim response to N lines** | Keeps the first lines of the response body (30 by default) and says how many were left out. Leave it empty to keep them all |
+| 5 | **Request**, **Response**: Raw, Pretty | Indents JSON and GraphQL, and puts HTML and XML one tag per line. One switch for the request, one for the response. [More](#pretty-readable-bodies) |
+| 6 | **Trim response to N lines** | Keeps the first lines of the response body (30 by default) and says how many were left out. Leave it empty to keep them all |
 | | **Hide and redact** | |
-| 6 | **Focus**: Off, On | Hides headers and cookies that a finding rarely needs, and shortens long values. [More](#focus-keep-what-the-finding-needs) |
-| 7 | **Parts…** | Opens the list of headers, cookies, parameters and JSON keys, to choose what happens to each. It says how many you changed. [More](#parts-show-shorten-redact-or-hide-anything) |
+| 7 | **Focus**: Off, On | Hides headers and cookies that a finding rarely needs, and shortens long values. [More](#focus-keep-what-the-finding-needs) |
+| 8 | **Parts…** | Opens the list of headers, cookies, parameters and JSON keys, to choose what happens to each, and the **Response summary** switches. It says how many you changed. [More](#parts-show-shorten-redact-or-hide-anything) |
 | | **Image** (click to open; closed, it sums up the settings in one line) | |
-| 8 | **Columns** | Wraps lines after this many characters: 120 by default. Leave it empty for no wrapping. The text size never changes, only where lines wrap |
-| 9 | **Line numbers**: Off, On | Numbers each line as in the original. When lines are hidden, the numbers jump, so readers see that something is missing |
-| 10 | **Colours**: Off, On | Colours the text like Caido's own editor |
-| 11 | **Theme**: Dark, Light | Caido's dark colours, or dark text on white, which saves ink when printing |
-| 12 | **Frame**: Off, On | A window frame and a margin around the image. Turn it off if your report adds its own border |
+| 9 | **Columns** | Wraps lines after this many characters: 120 by default. Leave it empty for no wrapping. The text size never changes, only where lines wrap |
+| 10 | **Line numbers**: Off, On | Numbers each line as in the original. When lines are hidden, the numbers jump, so readers see that something is missing |
+| 11 | **Colours**: Off, On | Colours the text like Caido's own editor |
+| 12 | **Theme**: Dark, Light | Caido's dark colours, or dark text on white, which saves ink when printing |
+| 13 | **Frame**: Off, On | A window frame and a margin around the image. Turn it off if your report adds its own border |
+| | **Annotate** | |
+| 14 | **Annotate**: Off, On | Draw boxes on the preview to mark evidence; move, resize and delete them. [More](#annotate-box-what-matters) |
 | | **At the bottom** | |
-| 13 | **Copy** | Copies the image, to paste in your report |
-| 14 | **Save** | Saves a PNG file, named after the host, the method and the time |
+| 15 | **Copy** | Copies the image, to paste in your report |
+| 16 | **Save** | Saves a PNG file, named after the host, the method and the time |
 
 What you see is what you copy or save.
 
@@ -68,6 +74,30 @@ Caido remembers your choices for the next screenshots, except Dark and Light, wh
 **Copy** only works when Caido is opened on `localhost`, over HTTPS, or in the desktop app: browsers do not let pages copy images otherwise. On a plain-HTTP address, right-click the image and choose your browser's **Copy image**, or use **Save**.
 
 Everything happens inside Caido. BetterScreenshot sends nothing anywhere and loads nothing from the internet.
+
+## Profiles: save your settings
+
+A profile is a named set of the window's settings — Show, Bodies, Focus, Image and the rest. Set the window up the way a report wants it, then save it and bring it back in one click.
+
+![The Profiles controls with a saved "Report (light)" profile](docs/images/profiles.png)
+
+- **New** saves the current settings under a name you type.
+- Pick a profile from the dropdown to apply it. **Update** saves your latest changes back into it, and an "Unsaved changes" hint shows when the live settings no longer match. **Rename** and **Delete** act on the chosen one.
+- **Export** writes your profiles to a JSON file and **Import** adds profiles from one, so you can share a house style with your team.
+
+A profile holds the window's settings only. What you hide or redact in **Parts** is remembered separately, by name, for every request.
+
+## Annotate: box what matters
+
+Turn **Annotate** on and drag on the preview to draw a rectangle around the part that makes the finding — a reflected payload, a telltale header, a token you left in on purpose.
+
+![Drawing a box on the preview, then moving and resizing it](docs/images/annotate.gif)
+
+- Pick a **colour** and a **line width** before you draw.
+- **Click** a box to select it, then **drag it to move** or **drag a handle to resize** it. **Delete** removes the selected box; **Undo** and **Clear** remove the last one or all of them.
+- The boxes are painted onto the image, so **Copy** and **Save** include them. A box draws *over* the text, it does not hide what is under it: redact a secret in **Parts**, don't just cover it.
+
+Boxes are not saved, and they clear themselves when the image changes shape (a layout, Parts, trim or wrap change), so a box never ends up pointing at the wrong place.
 
 ## Focus: keep what the finding needs
 
@@ -104,6 +134,8 @@ Click **Parts…** to see every header, cookie, query or form parameter and JSON
 - **Reset** goes back to the defaults.
 - Show, Shorten and Hide only apply while Focus is on. Redact always applies.
 
+At the top of the Parts panel, **Response summary** adds two optional lines to the image: **Response size** (the stored response's size in bytes) and **Response time** (its round-trip time in milliseconds). When on, they show at the bottom-right of the response pane.
+
 ## Secrets are redacted
 
 Without you doing anything, these values are replaced by `[redacted]`:
@@ -138,7 +170,7 @@ Only white space changes: numbers, escapes and the order of keys stay exactly as
 
 **Light** gives dark text on white, which saves ink when a client prints the report. Colours become shades of grey on a black-and-white printer:
 
-![An API request with a redacted bearer token and its JSON response, in light colours](docs/images/example-light.png)
+![An API request with a redacted bearer token and its JSON response, in light colours, with the response size and time at the bottom right](docs/images/example-light.png)
 
 **Colours** follow Caido's own editor: the method, header names, cookies, parameters, JSON and HTML each have their colour, in both Dark and Light. Other bodies stay plain. Turn **Colours** off for black-and-white text.
 

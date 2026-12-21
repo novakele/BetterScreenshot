@@ -73,6 +73,7 @@ const toPreview = async () => { await t("shot-preview").evaluate((e) => e.scroll
 async function defaults() {
   await go("/http-history"); await p.waitForTimeout(800);
   await openShot("/login?ReturnUrl");
+  await clearProfiles();
   await t("show-both").click(); await t("layout-stacked").click();
   await press("match", true); await press("focus", true); await press("pretty-request", true); await press("pretty-response", true);
   await t("lines").fill("30"); await t("lines").press("Enter");
@@ -80,7 +81,7 @@ async function defaults() {
   for (const id of ["numbers", "colours", "shot-frame"]) await press(id, true);
   await t("columns").fill("120"); await t("columns").press("Enter"); await t("shot-dark").click();
   await imageOpen(false);
-  await t("parts-button").click(); await t("reset").click(); await t("parts-back").click();
+  await t("parts-button").click(); await press("size", false); await press("time", false); await t("reset").click(); await t("parts-back").click();
   await close();
 }
 
@@ -97,12 +98,14 @@ const steps = {
 
   /** window.png: every control, numbered as in the README table. */
   async window() {
-    await p.setViewportSize({ width: 1280, height: 900 });
+    await p.setViewportSize({ width: 1280, height: 1320 });
     await openShot("/login?ReturnUrl"); await imageOpen(true); await p.waitForTimeout(800);
-    const marks = [["show", 1], ["layout", 2], ["match", 3], ["pretty-request", 4], ["pretty-response", ""], ["lines", 5], ["focus", 6], ["parts-button", 7],
-      ["columns", 8], ["numbers", 9], ["colours", 10], ["shot", 11], ["shot-frame", 12], ["shot-copy", 13], ["shot-save", 14]];
+    const marks = [["profile-select", 1], ["show", 2], ["layout", 3], ["match", 4],
+      ["pretty-request", 5], ["pretty-response", ""], ["lines", 6], ["focus", 7], ["parts-button", 8],
+      ["columns", 9], ["numbers", 10], ["colours", 11], ["shot", 12], ["shot-frame", 13],
+      ["annotate", 14], ["shot-copy", 15], ["shot-save", 16]];
     for (const [id, n] of marks) await mark(p, t(id), String(n), "right");
-    await p.mouse.move(640, 895); await p.screenshot({ path: out("window.png") }); await unmark(p);
+    await p.mouse.move(640, 1315); await p.screenshot({ path: out("window.png") }); await unmark(p);
     await imageOpen(false); await close(); await p.setViewportSize(SIZE);
   },
 
@@ -149,8 +152,48 @@ const steps = {
   async examples() {
     await openShot("/search?q=%3C"); await t("layout-side").click(); await p.waitForTimeout(1200);
     await savePreview(out("example-side.png")); await t("layout-stacked").click(); await close();
-    await openShot("/api/orders/1042"); await imageOpen(true); await t("shot-light").click(); await p.waitForTimeout(1200);
+    await openShot("/api/orders/1042");
+    await t("parts-button").click(); await press("size", true); await press("time", true); await t("parts-back").click();
+    await imageOpen(true); await t("shot-light").click(); await p.waitForTimeout(1200);
     await savePreview(out("example-light.png")); await t("shot-dark").click(); await imageOpen(false); await close();
+  },
+
+  /** annotate.gif: draw a box, move it, resize it. */
+  async annotate() {
+    await openShot("/login?ReturnUrl"); await press("annotate", true); await p.waitForTimeout(300);
+    await toPreview(); await p.waitForTimeout(400);
+    const b = await t("shot-preview").boundingBox();
+    const slow = async (x0, y0, x1, y1, grab = 300) => {
+      await p.mouse.move(x0, y0); await p.waitForTimeout(grab); await p.mouse.down();
+      for (let i = 1; i <= 10; i++) { await p.mouse.move(x0 + (x1 - x0) * i / 10, y0 + (y1 - y0) * i / 10); await p.waitForTimeout(45); }
+      await p.mouse.up(); await p.waitForTimeout(900);
+    };
+    const r = recorder(p, out("annotate.gif")); await r.start();
+    await r.caption("Turn on Annotate and drag to box your evidence"); await p.waitForTimeout(700);
+    const x1 = b.x + b.width * 0.08, y1 = b.y + b.height * 0.44, x2 = b.x + b.width * 0.64, y2 = b.y + b.height * 0.56;
+    await slow(x1, y1, x2, y2);
+    await r.caption("Drag the box to move it");
+    const dx = b.width * 0.12, dy = b.height * 0.1;
+    await slow((x1 + x2) / 2, (y1 + y2) / 2, (x1 + x2) / 2 + dx, (y1 + y2) / 2 + dy);
+    await r.caption("Drag a handle to resize it");
+    await slow(x2 + dx, y2 + dy, x2 + dx + b.width * 0.1, y2 + dy + b.height * 0.08);
+    await r.caption("Boxes are part of the image — Copy and Save include them"); await p.waitForTimeout(1800);
+    await r.caption(""); await p.waitForTimeout(300);
+    await r.stop({ width: 820, crop: await dialogCrop() }); await scrollTop(); await close();
+  },
+
+  /** profiles.png: the Profiles control with two saved presets. */
+  async profiles() {
+    await openShot("/api/orders/1042"); await imageOpen(false); await p.waitForTimeout(300);
+    await t("profile-new").click(); await t("profile-name").fill("Report (light)"); await t("profile-save").click(); await p.waitForTimeout(300);
+    await imageOpen(true); await t("shot-light").click(); await imageOpen(false);
+    await t("profile-new").click(); await t("profile-name").fill("Dark, full detail"); await t("profile-save").click(); await p.waitForTimeout(300);
+    await t("profile-select").selectOption({ label: "Report (light)" }); await p.waitForTimeout(400);
+    const sec = await t("profile-select").evaluateHandle((e) => e.closest("section"));
+    const box = await sec.asElement().boundingBox();
+    const pad = 12;
+    await p.screenshot({ path: out("profiles.png"), clip: { x: Math.max(0, Math.round(box.x - pad)), y: Math.max(0, Math.round(box.y - pad)), width: (Math.round(box.width + 2 * pad)) & ~1, height: Math.round(box.height + 2 * pad) } });
+    await close();
   },
 };
 
