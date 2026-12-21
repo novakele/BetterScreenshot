@@ -4,7 +4,6 @@ Report-ready images of an HTTP request and its response, for [Caido](https://cai
 
 ![Right-click a request in HTTP History, choose Take a screenshot, and save the image](docs/images/take.gif)
 
-- [Install](#install)
 - [Take your first screenshot](#take-your-first-screenshot)
 - [The Screenshot window](#the-screenshot-window)
 - [Focus: keep what the finding needs](#focus-keep-what-the-finding-needs)
@@ -14,16 +13,7 @@ Report-ready images of an HTTP request and its response, for [Caido](https://cai
 - [Layout, colours and printing](#layout-colours-and-printing)
 - [Checklist before you share an image](#checklist-before-you-share-an-image)
 - [Something is not working](#something-is-not-working)
-
-## Install
-
-You need Caido. BetterScreenshot was tested on version 0.60.1.
-
-1. [Download `plugin_package.zip`](https://github.com/novakele/BetterScreenshot/releases/latest/download/plugin_package.zip), always the latest version ([what's new](https://github.com/novakele/BetterScreenshot/releases/latest)). **Do not unzip it.**
-2. In Caido, open **Plugins** in the left sidebar, then click **Install Package** and choose the zip.
-3. Open the **Installed** tab. BetterScreenshot should be listed.
-
-BetterScreenshot has no page or button of its own. It adds **Take a screenshot** to the right-click menus, and to the command palette.
+- [Install](#install)
 
 ## Take your first screenshot
 
@@ -174,6 +164,16 @@ Bodies are made readable when they can be:
 | "The request was edited after it was sent" | The image shows the request as it was sent, to match its response. Send it again to capture your edits |
 | "This request was not sent yet" | Send it in Replay first to get a response |
 | **Copy** is greyed out | See [the Screenshot window](#the-screenshot-window): use the browser's **Copy image** or **Save** |
+
+## Install
+
+You need Caido. BetterScreenshot was tested on version 0.60.1.
+
+1. [Download `plugin_package.zip`](https://github.com/novakele/BetterScreenshot/releases/latest/download/plugin_package.zip), always the latest version ([what's new](https://github.com/novakele/BetterScreenshot/releases/latest)). **Do not unzip it.**
+2. In Caido, open **Plugins** in the left sidebar, then click **Install Package** and choose the zip.
+3. Open the **Installed** tab. BetterScreenshot should be listed.
+
+BetterScreenshot has no page or button of its own. It adds **Take a screenshot** to the right-click menus, and to the command palette.
 
 ## Build from source
 
