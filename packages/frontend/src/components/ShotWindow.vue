@@ -106,7 +106,14 @@ const imageOpen = ref(stored.imageOpen ?? false);
 const scheme = ref<Scheme>(caidoScheme());
 const choosing = ref(false);
 const profiles = ref<Profile[]>(coerceProfiles(stored.profiles));
-const activeProfileId = ref(stored.activeProfileId ?? "");
+// Reuse the profile the user last selected only if it still exists; otherwise
+// start with none selected so the dropdown shows the placeholder and the first
+// profile stays pickable (a native select can't re-fire change on the option it
+// already shows).
+const restoredId = stored.activeProfileId ?? "";
+const activeProfileId = ref(
+  profiles.value.some((p) => p.id === restoredId) ? restoredId : "",
+);
 
 watch(
   [
@@ -164,15 +171,18 @@ const currentSettings = (): ProfileSettings => ({
   colours: colours.value,
   prettyRequest: prettyRequest.value,
   prettyResponse: prettyResponse.value,
+  showSize: showSize.value,
+  showTime: showTime.value,
   frame: frame.value,
 });
-// True while a profile is being applied, so the watch below does not clear it.
-let applying = false;
 const applyProfile = (id: string) => {
   const profile = profiles.value.find((p) => p.id === id);
-  if (!profile) return;
+  if (!profile) {
+    // The placeholder ("") or a stale id: nothing to apply, just deselect.
+    activeProfileId.value = "";
+    return;
+  }
   const s = profile.settings;
-  applying = true;
   show.value = s.show;
   layout.value = s.layout;
   match.value = s.match;
@@ -184,35 +194,34 @@ const applyProfile = (id: string) => {
   colours.value = s.colours;
   prettyRequest.value = s.prettyRequest;
   prettyResponse.value = s.prettyResponse;
+  showSize.value = s.showSize;
+  showTime.value = s.showTime;
   frame.value = s.frame;
   activeProfileId.value = id;
-  void nextTick(() => {
-    applying = false;
-  });
 };
 const onSelect = (event: Event) => {
   applyProfile((event.target as HTMLSelectElement).value);
 };
-// A hand-made change means the shown settings are no longer that profile.
-watch(
-  [
-    show,
-    layout,
-    match,
-    focused,
-    columns,
-    trim,
-    lines,
-    numbers,
-    colours,
-    prettyRequest,
-    prettyResponse,
-    frame,
-  ],
-  () => {
-    if (!applying) activeProfileId.value = "";
-  },
+const activeProfile = computed(() =>
+  profiles.value.find((p) => p.id === activeProfileId.value),
 );
+// The selected profile stays selected while the user tweaks; `modified` reports
+// when the shown settings have diverged from it, so the dropdown never lies and
+// Update can save them back into the profile.
+const modified = computed(() => {
+  const saved = activeProfile.value?.settings;
+  if (!saved) return false;
+  const now = currentSettings();
+  return (Object.keys(now) as (keyof ProfileSettings)[]).some(
+    (k) => now[k] !== saved[k],
+  );
+});
+const updateProfile = () => {
+  const id = activeProfileId.value;
+  profiles.value = profiles.value.map((p) =>
+    p.id === id ? { ...p, settings: currentSettings() } : p,
+  );
+};
 
 const naming = ref<"new" | "rename">();
 const draftName = ref("");
@@ -273,13 +282,30 @@ const importFile = useTemplateRef<HTMLInputElement>("importFile");
 const importProfiles = () => {
   importFile.value?.click();
 };
+// Caps at the import trust boundary: a profiles file holds only display settings,
+// so a large one is either a mistake or hostile. Without them a crafted file would
+// bloat sdk.storage and reload on every open.
+const MAX_IMPORT_BYTES = 1_000_000;
+const MAX_PROFILES = 200;
 const onImport = async (event: Event) => {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
+  if (file.size > MAX_IMPORT_BYTES) {
+    sdk.window.showToast("That file is too large to be a profiles file.", {
+      variant: "error",
+    });
+    return;
+  }
   try {
     const incoming = parseProfileFile(await file.text());
+    if (profiles.value.length + incoming.length > MAX_PROFILES) {
+      sdk.window.showToast(`Too many profiles (${MAX_PROFILES} at most).`, {
+        variant: "error",
+      });
+      return;
+    }
     let merged = profiles.value;
     for (const p of incoming)
       merged = [
@@ -291,9 +317,9 @@ const onImport = async (event: Event) => {
       `Imported ${incoming.length} profile${incoming.length === 1 ? "" : "s"}`,
       { variant: "success", duration: 1500 },
     );
-  } catch (err) {
+  } catch {
     sdk.window.showToast(
-      `Could not import: ${err instanceof Error ? err.message : String(err)}`,
+      "Could not import the file. Is it a BetterScreenshot profiles file?",
       { variant: "error" },
     );
   }
@@ -585,7 +611,7 @@ const lineCount = (event: Event) => {
               data-testid="profile-select"
               @change="onSelect"
             >
-              <option value="" disabled>
+              <option value="">
                 {{
                   profiles.length === 0 ? "No profiles yet" : "Apply a profile…"
                 }}
@@ -594,6 +620,12 @@ const lineCount = (event: Event) => {
                 {{ p.name }}
               </option>
             </select>
+            <span
+              v-if="modified && naming === undefined"
+              class="text-caption text-fg-muted"
+              data-testid="profile-modified"
+              >Unsaved changes — Update to save them.</span
+            >
             <div v-if="naming !== undefined" class="flex items-center gap-2">
               <input
                 v-model="draftName"
@@ -628,6 +660,16 @@ const lineCount = (event: Event) => {
                 title="Save the current settings as a new profile"
                 data-testid="profile-new"
                 @click="startNew"
+              />
+              <Button
+                label="Update"
+                size="small"
+                severity="secondary"
+                outlined
+                :disabled="!modified"
+                title="Save the current settings into the selected profile"
+                data-testid="profile-update"
+                @click="updateProfile"
               />
               <Button
                 label="Rename"
@@ -1039,11 +1081,6 @@ const lineCount = (event: Event) => {
           class="min-w-0 flex flex-col gap-2 p-3 rounded bg-surface-raised"
         >
           <strong>{{ part.title }}</strong>
-          <span
-            v-if="part.part === 'response' && responseInfo"
-            class="text-fg-muted text-caption"
-            >{{ responseInfo }}</span
-          >
           <div class="font-mono text-body">
             <div v-for="(row, r) in part.rows" :key="r" class="flex gap-3">
               <span
@@ -1063,6 +1100,11 @@ const lineCount = (event: Event) => {
               >
             </div>
           </div>
+          <span
+            v-if="part.part === 'response' && responseInfo"
+            class="self-end text-fg-muted text-caption"
+            >{{ responseInfo }}</span
+          >
         </div>
       </div>
     </Teleport>

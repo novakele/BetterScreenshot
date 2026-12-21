@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4]
+
+- **Profiles — Update**: a new **Update** button saves the current settings back into the selected profile; an "Unsaved changes" hint appears when the live settings differ from it.
+- **Fixed — profile dropdown**: the first profile in the list could not be applied. Selecting any profile now applies it, and the window keeps your last-selected profile when it is reopened.
+- **Response summary**: now shown at the bottom-right of the response pane, instead of under its title.
+- Importing profiles now rejects an oversized file (by size or profile count) and caps profile names, so a malformed file can't misbehave.
+
 ## [0.1.3]
 
 - **Profiles**: save the current settings as a named preset and apply it later from a dropdown; rename or delete a profile; export and import profiles as a JSON file. Per-request Parts choices are kept by name as before, not inside a profile.

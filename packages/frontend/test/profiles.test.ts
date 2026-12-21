@@ -27,6 +27,8 @@ describe("coerceSettings", () => {
         "numbers",
         "prettyRequest",
         "prettyResponse",
+        "showSize",
+        "showTime",
         "show",
         "trim",
       ].sort(),
