@@ -2,7 +2,14 @@
 
 ## [Unreleased]
 
-- **Annotate**: turn on Annotate and drag on the preview to draw a rectangle over anything you want to put in evidence. Pick a colour and a line width. The boxes are painted onto the image, so Copy and Save include them. They are not saved and clear themselves when the image reflows (a layout, Parts or trim change), so a box never ends up on the wrong place.
+- **Annotate**: turn on Annotate and drag on the preview to draw a rectangle over anything you want to put in evidence. Pick a colour and a line width, then **select a box to move it or drag its handles to resize it**, and remove the selected box with Delete. The boxes are painted onto the image, so Copy and Save include them. They are not saved and clear themselves when the image reflows (a layout, Parts or trim change), so a box never ends up on the wrong place.
+
+## [0.1.4]
+
+- **Profiles — Update**: a new **Update** button saves the current settings back into the selected profile; an "Unsaved changes" hint appears when the live settings differ from it.
+- **Fixed — profile dropdown**: the first profile in the list could not be applied. Selecting any profile now applies it, and the window keeps your last-selected profile when it is reopened.
+- **Response summary**: now shown at the bottom-right of the response pane, instead of under its title.
+- Importing profiles now rejects an oversized file (by size or profile count) and caps profile names, so a malformed file can't misbehave.
 
 ## [0.1.3]
 

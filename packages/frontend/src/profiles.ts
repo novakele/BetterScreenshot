@@ -20,6 +20,10 @@ export type ProfileSettings = {
   colours: boolean;
   prettyRequest: boolean;
   prettyResponse: boolean;
+  /** Show the stored response size in bytes under the response pane title. */
+  showSize: boolean;
+  /** Show the response round-trip time under the response pane title. */
+  showTime: boolean;
   frame: boolean;
 };
 export type Profile = { id: string; name: string; settings: ProfileSettings };
@@ -36,6 +40,8 @@ export const DEFAULT_SETTINGS: ProfileSettings = {
   colours: true,
   prettyRequest: true,
   prettyResponse: true,
+  showSize: false,
+  showTime: false,
   frame: true,
 };
 
@@ -57,10 +63,10 @@ const oneOf = <T extends string>(
 const bool = (v: unknown, fallback: boolean): boolean =>
   typeof v === "boolean" ? v : fallback;
 
-/** A non-negative whole number, or the default for anything else. */
-const count = (v: unknown, fallback: number): number =>
+/** A whole number in [0, max], or the default for anything else. */
+const count = (v: unknown, fallback: number, max: number): number =>
   typeof v === "number" && Number.isFinite(v)
-    ? Math.max(0, Math.floor(v))
+    ? Math.min(max, Math.max(0, Math.floor(v)))
     : fallback;
 
 export function coerceSettings(v: unknown): ProfileSettings {
@@ -71,13 +77,15 @@ export function coerceSettings(v: unknown): ProfileSettings {
     layout: oneOf(o.layout, LAYOUTS, d.layout),
     match: bool(o.match, d.match),
     focus: bool(o.focus, d.focus),
-    columns: count(o.columns, d.columns),
+    columns: count(o.columns, d.columns, 1000),
     trim: bool(o.trim, d.trim),
-    lines: count(o.lines, d.lines),
+    lines: count(o.lines, d.lines, 10000),
     numbers: bool(o.numbers, d.numbers),
     colours: bool(o.colours, d.colours),
     prettyRequest: bool(o.prettyRequest, d.prettyRequest),
     prettyResponse: bool(o.prettyResponse, d.prettyResponse),
+    showSize: bool(o.showSize, d.showSize),
+    showTime: bool(o.showTime, d.showTime),
     frame: bool(o.frame, d.frame),
   };
 }
@@ -87,7 +95,7 @@ export function newId(): string {
 }
 
 export function uniqueName(name: string, existing: Profile[]): string {
-  const base = name.trim() || "Profile";
+  const base = (name.trim() || "Profile").slice(0, 100);
   const taken = new Set(existing.map((p) => p.name.toLowerCase()));
   let candidate = base;
   let n = 2;
@@ -100,7 +108,7 @@ export function uniqueName(name: string, existing: Profile[]): string {
 
 export function coerceProfile(v: unknown): Profile | undefined {
   const o = asRecord(v);
-  const name = typeof o.name === "string" ? o.name.trim() : "";
+  const name = typeof o.name === "string" ? o.name.trim().slice(0, 100) : "";
   if (name === "") return undefined;
   const id = typeof o.id === "string" && o.id !== "" ? o.id : newId();
   return { id, name, settings: coerceSettings(o.settings) };
