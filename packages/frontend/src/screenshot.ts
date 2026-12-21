@@ -274,8 +274,12 @@ export function draw(
   const height = snapshot.height + 2 * GAP + bar;
 
   const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil((width + 2 * margin) * SCALE);
-  canvas.height = Math.ceil((height + 2 * margin) * SCALE);
+  // Floor, not ceil: the fills run to the exact scaled size, so a canvas even
+  // one device pixel larger would leave a transparent strip on the right and
+  // bottom edges — invisible when saved as a PNG, but flattened to black when
+  // the image is pasted from the clipboard without an alpha channel.
+  canvas.width = Math.floor((width + 2 * margin) * SCALE);
+  canvas.height = Math.floor((height + 2 * margin) * SCALE);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("The browser could not create an image");
   ctx.scale(SCALE, SCALE);
