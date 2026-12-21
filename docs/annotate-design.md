@@ -39,9 +39,12 @@ Copy/Save changes — they read the same canvas.
   can come later.
 - Persistence across screenshots — a box is per-image.
 
-## Open question
+## Settled
 
-Coordinates live in image px. If Columns/match/scheme change after a box is
-drawn, the panes reflow and the box no longer lines up. Simplest answer:
-clear annotations whenever the layout inputs change (watch them), with a
-one-line note. Decide before building.
+- Rectangle only (no arrow/text), no move/resize of a placed box, not
+  persisted. Colour + line width kept (they fit the mockup).
+- Coordinates live in image px, so a reflow moves a box off its target. A
+  watch clears annotations automatically when the image reflows (layout,
+  Parts, trim, line numbers, frame). Colours and scheme only repaint — they
+  leave boxes in place, and a box follows the scheme because its colour is a
+  Caido token resolved by `colourToken()`, not a literal.

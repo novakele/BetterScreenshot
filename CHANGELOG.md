@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- **Annotate**: turn on Annotate and drag on the preview to draw a rectangle over anything you want to put in evidence. Pick a colour and a line width. The boxes are painted onto the image, so Copy and Save include them. They are not saved and clear themselves when the image reflows (a layout, Parts or trim change), so a box never ends up on the wrong place.
+
 ## [0.1.3]
 
 - **Profiles**: save the current settings as a named preset and apply it later from a dropdown; rename or delete a profile; export and import profiles as a JSON file. Per-request Parts choices are kept by name as before, not inside a profile.

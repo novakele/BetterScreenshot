@@ -6,7 +6,17 @@ import { ROLES } from "@/highlight";
 import { GAP, layoutPanes, type Pane } from "@/layout";
 
 export type Scheme = "dark" | "light";
-export type Options = { scheme: Scheme; frame: boolean };
+/** A rectangle the user drew, in image (CSS) pixels from the top-left. */
+export type Rect = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** A Caido colour token name, such as `fg-danger`; resolved when drawn. */
+  colour: string;
+  stroke: number;
+};
+export type Options = { scheme: Scheme; frame: boolean; annotations?: Rect[] };
 /** Match: panes of one size, the same height side by side, the same width stacked. */
 export type CaptureOptions = { match: boolean };
 
@@ -217,6 +227,26 @@ function definitionOf(variable: string): string | undefined {
   return /light-dark\(|--lightningcss-/.test(found ?? "") ? found : undefined;
 }
 
+/**
+ * One Caido semantic colour (`--color-<name>`) resolved to a concrete value
+ * for a scheme, even the one not on screen. Concrete, so a drawn box keeps its
+ * colour in the exported image. Same probe technique as `palette()`.
+ */
+export function colourToken(name: string, scheme: Scheme): string {
+  const light = scheme === "light";
+  const probe = document.createElement("span");
+  document.body.append(probe);
+  probe.style.cssText = `--lightningcss-light: ${light ? "initial" : ""}; --lightningcss-dark: ${light ? "" : "initial"}; color-scheme: ${scheme}`;
+  const variable = `--color-${name}`;
+  probe.style.color =
+    scheme === caidoScheme()
+      ? `var(${variable})`
+      : (definitionOf(variable) ?? `var(${variable})`);
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+}
+
 /** Caido's own colours for a scheme, even if the other one is on screen. */
 function palette(scheme: Scheme) {
   const light = scheme === "light";
@@ -256,7 +286,7 @@ function palette(scheme: Scheme) {
 
 export function draw(
   snapshot: Snapshot,
-  { scheme, frame }: Options,
+  { scheme, frame, annotations }: Options,
 ): HTMLCanvasElement {
   const colors = palette(scheme);
   const margin = frame ? 32 : 0;
@@ -331,6 +361,25 @@ export function draw(
       : ((run.role === undefined ? undefined : colors.syntax.get(run.role)) ??
         colors.text);
     ctx.fillText(run.text, run.x, run.y);
+  }
+
+  // Annotations are in image (CSS) pixels from the top-left, so paint them in
+  // the plain scaled space, over everything, baked into the PNG.
+  if (annotations && annotations.length > 0) {
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    for (const r of annotations) {
+      const colour = colourToken(r.colour, scheme);
+      ctx.beginPath();
+      ctx.roundRect(r.x, r.y, r.w, r.h, 3);
+      ctx.save();
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = colour;
+      ctx.fill();
+      ctx.restore();
+      ctx.lineWidth = r.stroke;
+      ctx.strokeStyle = colour;
+      ctx.stroke();
+    }
   }
   return canvas;
 }

@@ -28,8 +28,10 @@ import {
   caidoScheme,
   canCopyImages,
   capture,
+  colourToken,
   draw,
   pngBlob,
+  type Rect,
   SCALE,
   type Scheme,
 } from "@/screenshot";
@@ -476,10 +478,21 @@ const stageStyle = computed(() => ({
 /** Never taller than the screen, less Caido's dialog title and margins. */
 const windowStyle = { maxHeight: "calc(100vh - 11rem)" };
 
+/** Rectangles the user drew on the preview. Transient: not stored. */
+const annotate = ref(false);
+const annotations = ref<Rect[]>([]);
+/** Caido colour tokens, resolved per scheme so a box follows the image. */
+const ANN_COLOURS = ["fg-danger", "fg-warn", "fg-success", "fg-info"];
+const ANN_WIDTHS = [1, 2, 3, 4];
+const annColour = ref("fg-danger");
+const annWidth = ref(3);
+
 const panes = useTemplateRef<HTMLElement[]>("panes");
 const image = ref<string>();
 /** The image's size on screen: one image pixel per two screen pixels. */
 const imageStyle = ref<{ width: string }>();
+/** The image's width in its own (CSS) pixels, to map a drawn box onto it. */
+const imageWidthCss = ref(0);
 const problem = ref<string>();
 let drawing = 0;
 const redraw = async () => {
@@ -488,7 +501,11 @@ const redraw = async () => {
   await document.fonts.ready;
   if (turn !== drawing || !panes.value) return;
   try {
-    const options = { scheme: scheme.value, frame: frame.value };
+    const options = {
+      scheme: scheme.value,
+      frame: frame.value,
+      annotations: annotations.value,
+    };
     const capturing = { match: match.value };
     // Vue does not keep refs from a v-for in list order: use the page order.
     const ordered = [...panes.value].sort((a, b) =>
@@ -496,7 +513,8 @@ const redraw = async () => {
     );
     const canvas = draw(capture(ordered, capturing), options);
     image.value = canvas.toDataURL("image/png");
-    imageStyle.value = { width: `${canvas.width / SCALE}px` };
+    imageWidthCss.value = canvas.width / SCALE;
+    imageStyle.value = { width: `${imageWidthCss.value}px` };
     problem.value = undefined;
   } catch (err) {
     image.value = undefined;
@@ -514,12 +532,101 @@ watch(
     colours,
     scheme,
     frame,
+    annotations,
   ],
   redraw,
   {
     immediate: true,
     deep: true,
   },
+);
+
+// Annotations are in image pixels, so anything that moves the panes would
+// leave a box on the wrong place. Clear them when the image reflows. Colours
+// and scheme only repaint, they do not move anything, so they are left out:
+// a box keeps its place and follows the scheme (its colour is a token).
+watch(
+  [
+    rendered,
+    responseInfo,
+    show,
+    layout,
+    match,
+    columns,
+    trim,
+    lines,
+    numbers,
+    frame,
+  ],
+  () => {
+    annotations.value = [];
+  },
+  { deep: true },
+);
+
+const previewImg = useTemplateRef<HTMLImageElement>("previewImg");
+const draft = ref<{
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}>();
+let dragStart: { x: number; y: number } | undefined;
+const annPointerDown = (e: PointerEvent) => {
+  if (!annotate.value || !previewImg.value) return;
+  const r = previewImg.value.getBoundingClientRect();
+  dragStart = { x: e.clientX - r.left, y: e.clientY - r.top };
+  draft.value = { left: dragStart.x, top: dragStart.y, width: 0, height: 0 };
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+};
+const annPointerMove = (e: PointerEvent) => {
+  if (!dragStart || !previewImg.value) return;
+  const r = previewImg.value.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+  draft.value = {
+    left: Math.min(x, dragStart.x),
+    top: Math.min(y, dragStart.y),
+    width: Math.abs(x - dragStart.x),
+    height: Math.abs(y - dragStart.y),
+  };
+};
+const annPointerUp = () => {
+  const d = draft.value;
+  draft.value = undefined;
+  dragStart = undefined;
+  if (!d || !previewImg.value || d.width < 5 || d.height < 5) return;
+  // Displayed pixels to the image's own pixels: the preview may be shrunk.
+  const f =
+    imageWidthCss.value / previewImg.value.getBoundingClientRect().width;
+  annotations.value = [
+    ...annotations.value,
+    {
+      x: d.left * f,
+      y: d.top * f,
+      w: d.width * f,
+      h: d.height * f,
+      colour: annColour.value,
+      stroke: annWidth.value,
+    },
+  ];
+};
+/** Each colour token resolved for the chosen scheme, for the swatches. */
+const annSwatches = computed(() =>
+  ANN_COLOURS.map((name) => ({ name, css: colourToken(name, scheme.value) })),
+);
+const annColourCss = computed(() => colourToken(annColour.value, scheme.value));
+const draftStyle = computed(() =>
+  draft.value
+    ? {
+        left: `${draft.value.left}px`,
+        top: `${draft.value.top}px`,
+        width: `${draft.value.width}px`,
+        height: `${draft.value.height}px`,
+        borderColor: annColourCss.value,
+        borderWidth: `${annWidth.value}px`,
+      }
+    : undefined,
 );
 
 const name = computed(() => {
@@ -871,6 +978,87 @@ const lineCount = (event: Event) => {
               >{{ imageSummary }}</span
             >
           </section>
+
+          <section class="flex flex-col gap-2 pt-3 border-t border-line-subtle">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-caption font-bold uppercase text-fg-muted">
+                Annotate
+              </h2>
+              <Switch
+                v-model="annotate"
+                label="Annotate"
+                :options="ON_OFF"
+                testid="annotate"
+              />
+            </div>
+            <template v-if="annotate">
+              <div class="flex items-center justify-between gap-2">
+                Colour
+                <div class="flex gap-1.5" data-testid="ann-colours">
+                  <button
+                    v-for="s in annSwatches"
+                    :key="s.name"
+                    type="button"
+                    class="w-6 h-6 rounded cursor-pointer"
+                    :style="{
+                      backgroundColor: s.css,
+                      outline:
+                        s.name === annColour ? '2px solid currentColor' : '',
+                      outlineOffset: '1px',
+                    }"
+                    :aria-label="`Draw in ${s.name}`"
+                    :aria-pressed="s.name === annColour"
+                    @click="annColour = s.name"
+                  ></button>
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                Line width
+                <div class="flex gap-1">
+                  <button
+                    v-for="w in ANN_WIDTHS"
+                    :key="w"
+                    type="button"
+                    class="w-7 h-7 rounded border border-line-subtle cursor-pointer"
+                    :class="
+                      w === annWidth
+                        ? 'bg-surface-hover font-bold'
+                        : 'bg-surface-subtle'
+                    "
+                    :aria-label="`Line width ${w}`"
+                    :aria-pressed="w === annWidth"
+                    @click="annWidth = w"
+                  >
+                    {{ w }}
+                  </button>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <button
+                  type="button"
+                  class="flex-1 px-2 py-1.5 rounded border border-line-subtle cursor-pointer hover:bg-surface-hover disabled:opacity-50 disabled:cursor-default"
+                  :disabled="annotations.length === 0"
+                  data-testid="ann-undo"
+                  @click="annotations = annotations.slice(0, -1)"
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  class="flex-1 px-2 py-1.5 rounded border border-line-subtle cursor-pointer hover:bg-surface-hover disabled:opacity-50 disabled:cursor-default"
+                  :disabled="annotations.length === 0"
+                  data-testid="ann-clear"
+                  @click="annotations = []"
+                >
+                  Clear
+                </button>
+              </div>
+              <span class="text-caption text-fg-muted">
+                Drag on the preview to draw a box. Boxes are part of the image,
+                so Copy and Save include them.
+              </span>
+            </template>
+          </section>
         </template>
 
         <div
@@ -982,14 +1170,30 @@ const lineCount = (event: Event) => {
         <div
           class="flex-1 min-h-0 overflow-auto rounded border border-line-subtle bg-surface-subtle p-3"
         >
-          <img
-            v-if="image"
-            :src="image"
-            :style="imageStyle"
-            alt="Preview of the screenshot"
-            class="block max-w-full mx-auto"
-            data-testid="shot-preview"
-          />
+          <div v-if="image" class="relative mx-auto w-fit max-w-full">
+            <img
+              ref="previewImg"
+              :src="image"
+              :style="imageStyle"
+              alt="Preview of the screenshot"
+              class="block max-w-full"
+              data-testid="shot-preview"
+            />
+            <div
+              class="absolute inset-0"
+              :class="annotate ? 'cursor-crosshair' : 'pointer-events-none'"
+              data-testid="ann-surface"
+              @pointerdown="annPointerDown"
+              @pointermove="annPointerMove"
+              @pointerup="annPointerUp"
+            >
+              <div
+                v-if="draft"
+                class="absolute rounded border-solid pointer-events-none"
+                :style="draftStyle"
+              ></div>
+            </div>
+          </div>
           <p v-else class="p-3" data-testid="shot-problem">
             {{ problem ?? "Preparing the image…" }}
           </p>
