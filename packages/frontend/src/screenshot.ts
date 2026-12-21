@@ -3,6 +3,7 @@
  * page: no request leaves Caido, and no library is needed.
  */
 import { ROLES } from "@/highlight";
+import { GAP, layoutPanes, type Pane } from "@/layout";
 
 export type Scheme = "dark" | "light";
 export type Options = { scheme: Scheme; frame: boolean };
@@ -18,7 +19,6 @@ type Run = {
   /** A colour of Caido's HTTP editor, `--color-syntax-<role>`. */
   role?: string;
 };
-type Pane = { x: number; y: number; width: number; height: number };
 /** What was on screen, including the text that needs scrolling. */
 export type Snapshot = {
   width: number;
@@ -30,7 +30,6 @@ export type Snapshot = {
 
 /** Browsers cannot draw endless images, and nobody could read them. */
 const MAX_HEIGHT = 8000;
-const GAP = 12;
 export const SCALE = 2;
 
 const measure = document.createElement("canvas").getContext("2d");
@@ -142,30 +141,24 @@ export function capture(
       box,
     };
   });
-  const tallest = Math.max(...sizes.map((s) => s.height));
-  const widest = Math.max(...sizes.map((s) => s.width));
   const total = stacked
     ? sizes.reduce((sum, s) => sum + s.height + GAP, 0)
-    : tallest;
+    : Math.max(...sizes.map((s) => s.height));
   if (total > MAX_HEIGHT) {
     throw new Error(
       "This is too long for one image. Turn on Trim or Focus, or show fewer lines",
     );
   }
 
-  const panes: Pane[] = [];
+  const panes = layoutPanes(sizes, stacked, match);
   const runs: Run[] = [];
-  let x = 0;
-  let y = 0;
   elements.forEach((element, i) => {
     const size = sizes[i];
-    if (!size) return;
+    const pane = panes[i];
+    if (!size || !pane) return;
     const { box, pre, overflow } = size;
-    const width = stacked && match ? widest : size.width;
-    const height = !stacked && match ? tallest : size.height;
-    panes.push({ x, y, width, height });
-    const originX = box.left - x;
-    const originY = box.top - y;
+    const originX = box.left - pane.x;
+    const originY = box.top - pane.y;
     const scrolled = pre?.scrollTop ?? 0;
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
@@ -185,8 +178,6 @@ export function capture(
       const run = iconRun(icon, originX, originY - overflow);
       if (run) runs.push(run);
     }
-    if (stacked) y += height + GAP;
-    else x += width + GAP;
   });
 
   const first = elements[0];

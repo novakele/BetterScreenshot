@@ -6,4 +6,8 @@ export type Exchange = {
   host: string;
   request: Message;
   response?: Message;
+  /** The stored response's raw size in bytes. */
+  size?: number;
+  /** The response's round-trip time in milliseconds. */
+  time?: number;
 };

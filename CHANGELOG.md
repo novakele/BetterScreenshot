@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.3]
+
+- **Profiles**: save the current settings as a named preset and apply it later from a dropdown; rename or delete a profile; export and import profiles as a JSON file. Per-request Parts choices are kept by name as before, not inside a profile.
+- **Response summary in Parts**: two switches under Parts, **Response size** (the stored response's size in bytes) and **Response time** (its round-trip time in milliseconds), each off by default. When on, the value shows under the Response pane's title in the image.
+
 ## [0.1.2]
 
 - **Fixed a black line on the right and bottom edges of a copied image.** The edges were a transparent strip that stayed invisible when you saved the PNG but turned black when the image was pasted from the clipboard. Saved images were never affected.

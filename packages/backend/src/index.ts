@@ -14,8 +14,12 @@ async function getExchange(
     host: request.getHost(),
     request: messageFromBytes(request.getRaw().toBytes()),
   };
-  if (response)
-    exchange.response = messageFromBytes(response.getRaw().toBytes());
+  if (response) {
+    const bytes = response.getRaw().toBytes();
+    exchange.response = messageFromBytes(bytes);
+    exchange.size = bytes.length;
+    exchange.time = response.getRoundtripTime();
+  }
   return exchange;
 }
 

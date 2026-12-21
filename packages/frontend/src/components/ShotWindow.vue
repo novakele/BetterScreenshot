@@ -16,6 +16,15 @@ import {
 } from "@/focus";
 import { highlight } from "@/highlight";
 import {
+  coerceProfiles,
+  newId,
+  parseProfileFile,
+  type Profile,
+  type ProfileSettings,
+  serializeProfiles,
+  uniqueName,
+} from "@/profiles";
+import {
   caidoScheme,
   canCopyImages,
   capture,
@@ -50,9 +59,16 @@ type Stored = {
   colours?: boolean;
   prettyRequest?: boolean;
   prettyResponse?: boolean;
+  /** Show the stored response size in bytes under the response pane title. */
+  showSize?: boolean;
+  /** Show the response round-trip time under the response pane title. */
+  showTime?: boolean;
   frame?: boolean;
   /** The Image section of the settings is open. */
   imageOpen?: boolean;
+  /** Saved presets of the settings above; read defensively. */
+  profiles?: unknown;
+  activeProfileId?: string;
 };
 const stored = (sdk.storage.get() ?? {}) as Stored;
 
@@ -83,10 +99,14 @@ const numbers = ref(stored.numbers ?? true);
 const colours = ref(stored.colours ?? true);
 const prettyRequest = ref(stored.prettyRequest ?? true);
 const prettyResponse = ref(stored.prettyResponse ?? true);
+const showSize = ref(stored.showSize ?? false);
+const showTime = ref(stored.showTime ?? false);
 const imageOpen = ref(stored.imageOpen ?? false);
 // Always starts like Caido, so a choice made for one report is not kept.
 const scheme = ref<Scheme>(caidoScheme());
 const choosing = ref(false);
+const profiles = ref<Profile[]>(coerceProfiles(stored.profiles));
+const activeProfileId = ref(stored.activeProfileId ?? "");
 
 watch(
   [
@@ -102,8 +122,12 @@ watch(
     colours,
     prettyRequest,
     prettyResponse,
+    showSize,
+    showTime,
     frame,
     imageOpen,
+    profiles,
+    activeProfileId,
   ],
   () =>
     sdk.storage.set({
@@ -119,10 +143,161 @@ watch(
       colours: colours.value,
       prettyRequest: prettyRequest.value,
       prettyResponse: prettyResponse.value,
+      showSize: showSize.value,
+      showTime: showTime.value,
       frame: frame.value,
       imageOpen: imageOpen.value,
+      profiles: profiles.value,
+      activeProfileId: activeProfileId.value,
     } satisfies Stored),
 );
+
+const currentSettings = (): ProfileSettings => ({
+  show: show.value,
+  layout: layout.value,
+  match: match.value,
+  focus: focused.value,
+  columns: columns.value,
+  trim: trim.value,
+  lines: lines.value,
+  numbers: numbers.value,
+  colours: colours.value,
+  prettyRequest: prettyRequest.value,
+  prettyResponse: prettyResponse.value,
+  frame: frame.value,
+});
+// True while a profile is being applied, so the watch below does not clear it.
+let applying = false;
+const applyProfile = (id: string) => {
+  const profile = profiles.value.find((p) => p.id === id);
+  if (!profile) return;
+  const s = profile.settings;
+  applying = true;
+  show.value = s.show;
+  layout.value = s.layout;
+  match.value = s.match;
+  focused.value = s.focus;
+  columns.value = s.columns;
+  trim.value = s.trim;
+  lines.value = s.lines;
+  numbers.value = s.numbers;
+  colours.value = s.colours;
+  prettyRequest.value = s.prettyRequest;
+  prettyResponse.value = s.prettyResponse;
+  frame.value = s.frame;
+  activeProfileId.value = id;
+  void nextTick(() => {
+    applying = false;
+  });
+};
+const onSelect = (event: Event) => {
+  applyProfile((event.target as HTMLSelectElement).value);
+};
+// A hand-made change means the shown settings are no longer that profile.
+watch(
+  [
+    show,
+    layout,
+    match,
+    focused,
+    columns,
+    trim,
+    lines,
+    numbers,
+    colours,
+    prettyRequest,
+    prettyResponse,
+    frame,
+  ],
+  () => {
+    if (!applying) activeProfileId.value = "";
+  },
+);
+
+const naming = ref<"new" | "rename">();
+const draftName = ref("");
+const startNew = () => {
+  draftName.value = "";
+  naming.value = "new";
+};
+const startRename = () => {
+  draftName.value =
+    profiles.value.find((p) => p.id === activeProfileId.value)?.name ?? "";
+  naming.value = "rename";
+};
+const saveName = () => {
+  const typed = draftName.value;
+  if (naming.value === "new") {
+    const id = newId();
+    profiles.value = [
+      ...profiles.value,
+      {
+        id,
+        name: uniqueName(typed, profiles.value),
+        settings: currentSettings(),
+      },
+    ];
+    activeProfileId.value = id;
+  } else if (naming.value === "rename") {
+    const id = activeProfileId.value;
+    profiles.value = profiles.value.map((p) =>
+      p.id === id
+        ? {
+            ...p,
+            name: uniqueName(
+              typed,
+              profiles.value.filter((o) => o.id !== id),
+            ),
+          }
+        : p,
+    );
+  }
+  naming.value = undefined;
+};
+const removeProfile = () => {
+  profiles.value = profiles.value.filter((p) => p.id !== activeProfileId.value);
+  activeProfileId.value = "";
+};
+const exportProfiles = () => {
+  if (profiles.value.length === 0) return;
+  const link = document.createElement("a");
+  link.href = `data:application/json;charset=utf-8,${encodeURIComponent(
+    serializeProfiles(profiles.value),
+  )}`;
+  link.download = "betterscreenshot-profiles.json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+};
+const importFile = useTemplateRef<HTMLInputElement>("importFile");
+const importProfiles = () => {
+  importFile.value?.click();
+};
+const onImport = async (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  try {
+    const incoming = parseProfileFile(await file.text());
+    let merged = profiles.value;
+    for (const p of incoming)
+      merged = [
+        ...merged,
+        { id: newId(), name: uniqueName(p.name, merged), settings: p.settings },
+      ];
+    profiles.value = merged;
+    sdk.window.showToast(
+      `Imported ${incoming.length} profile${incoming.length === 1 ? "" : "s"}`,
+      { variant: "success", duration: 1500 },
+    );
+  } catch (err) {
+    sdk.window.showToast(
+      `Could not import: ${err instanceof Error ? err.message : String(err)}`,
+      { variant: "error" },
+    );
+  }
+};
 
 const SHOWS = computed(() => [
   { id: "both" as const, label: "Both", disabled: !exchange.response },
@@ -254,6 +429,16 @@ const groups = computed(() => {
   ].filter((g) => g.items.length > 0);
 });
 
+/** The response size and time, when asked for, as one muted line. */
+const responseInfo = computed(() => {
+  const parts: string[] = [];
+  if (showSize.value && exchange.size !== undefined)
+    parts.push(`${exchange.size.toLocaleString("en-US")} bytes`);
+  if (showTime.value && exchange.time !== undefined)
+    parts.push(`${exchange.time.toLocaleString("en-US")} ms`);
+  return parts.join(" · ");
+});
+
 /** Half a column more, so that rounding never wraps one character early. */
 const limit = computed(() =>
   columns.value === 0 ? undefined : `calc(${columns.value + 0.5}ch)`,
@@ -319,7 +504,17 @@ const redraw = async () => {
   }
 };
 watch(
-  [rendered, layout, match, columns, numbers, colours, scheme, frame],
+  [
+    rendered,
+    responseInfo,
+    layout,
+    match,
+    columns,
+    numbers,
+    colours,
+    scheme,
+    frame,
+  ],
   redraw,
   {
     immediate: true,
@@ -378,6 +573,116 @@ const lineCount = (event: Event) => {
         data-testid="settings"
       >
         <template v-if="!choosing">
+          <section class="flex flex-col gap-2">
+            <h2 class="text-caption font-bold uppercase text-fg-muted">
+              Profiles
+            </h2>
+            <select
+              class="px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
+              :value="activeProfileId"
+              :disabled="naming !== undefined || profiles.length === 0"
+              title="Apply a saved set of settings"
+              data-testid="profile-select"
+              @change="onSelect"
+            >
+              <option value="" disabled>
+                {{
+                  profiles.length === 0 ? "No profiles yet" : "Apply a profile…"
+                }}
+              </option>
+              <option v-for="p in profiles" :key="p.id" :value="p.id">
+                {{ p.name }}
+              </option>
+            </select>
+            <div v-if="naming !== undefined" class="flex items-center gap-2">
+              <input
+                v-model="draftName"
+                type="text"
+                placeholder="Profile name"
+                class="flex-1 min-w-0 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                title="A name for this profile"
+                data-testid="profile-name"
+                @keyup.enter="saveName"
+              />
+              <Button
+                label="Save"
+                size="small"
+                data-testid="profile-save"
+                @click="saveName"
+              />
+              <Button
+                label="Cancel"
+                size="small"
+                severity="secondary"
+                outlined
+                data-testid="profile-cancel"
+                @click="naming = undefined"
+              />
+            </div>
+            <div v-else class="flex flex-wrap gap-2">
+              <Button
+                label="New"
+                size="small"
+                severity="secondary"
+                outlined
+                title="Save the current settings as a new profile"
+                data-testid="profile-new"
+                @click="startNew"
+              />
+              <Button
+                label="Rename"
+                size="small"
+                severity="secondary"
+                outlined
+                :disabled="!activeProfileId"
+                title="Rename the selected profile"
+                data-testid="profile-rename"
+                @click="startRename"
+              />
+              <Button
+                label="Delete"
+                size="small"
+                severity="secondary"
+                outlined
+                :disabled="!activeProfileId"
+                title="Delete the selected profile"
+                data-testid="profile-delete"
+                @click="removeProfile"
+              />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <Button
+                label="Import"
+                icon="fas fa-upload"
+                size="small"
+                severity="secondary"
+                outlined
+                title="Add profiles from a file"
+                data-testid="profile-import"
+                @click="importProfiles"
+              />
+              <Button
+                label="Export"
+                icon="fas fa-download"
+                size="small"
+                severity="secondary"
+                outlined
+                :disabled="profiles.length === 0"
+                title="Save all profiles to a file"
+                data-testid="profile-export"
+                @click="exportProfiles"
+              />
+              <input
+                ref="importFile"
+                type="file"
+                accept="application/json,.json"
+                class="hidden"
+                data-testid="profile-import-file"
+                @change="onImport"
+              />
+            </div>
+          </section>
+
           <section class="flex flex-col gap-2">
             <h2 class="text-caption font-bold uppercase text-fg-muted">Show</h2>
             <div class="flex items-center justify-between gap-2">
@@ -590,6 +895,33 @@ const lineCount = (event: Event) => {
               on</template
             >.
           </span>
+          <div v-if="exchange.response" class="flex flex-col gap-2">
+            <strong class="text-caption text-fg-muted">Response summary</strong>
+            <div
+              class="flex items-center justify-between gap-2"
+              title="Show the stored response size in bytes"
+            >
+              Response size
+              <Switch
+                v-model="showSize"
+                label="Response size"
+                :options="ON_OFF"
+                testid="size"
+              />
+            </div>
+            <div
+              class="flex items-center justify-between gap-2"
+              title="Show the response round-trip time in milliseconds"
+            >
+              Response time
+              <Switch
+                v-model="showTime"
+                label="Response time"
+                :options="ON_OFF"
+                testid="time"
+              />
+            </div>
+          </div>
           <input
             v-model="filter"
             type="search"
@@ -707,6 +1039,11 @@ const lineCount = (event: Event) => {
           class="min-w-0 flex flex-col gap-2 p-3 rounded bg-surface-raised"
         >
           <strong>{{ part.title }}</strong>
+          <span
+            v-if="part.part === 'response' && responseInfo"
+            class="text-fg-muted text-caption"
+            >{{ responseInfo }}</span
+          >
           <div class="font-mono text-body">
             <div v-for="(row, r) in part.rows" :key="r" class="flex gap-3">
               <span
