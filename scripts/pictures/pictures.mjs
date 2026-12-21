@@ -30,6 +30,15 @@ const imageOpen = async (open) => {
   await p.waitForTimeout(300);
 };
 const close = async () => { await p.keyboard.press("Escape"); await p.waitForTimeout(400); };
+/** Delete every saved profile, so each picture starts the same. */
+const clearProfiles = async () => {
+  while ((await t("profile-select").locator("option").count()) > 1) {
+    await t("profile-select").selectOption({ index: 1 });
+    await p.waitForTimeout(150);
+    await t("profile-delete").click();
+    await p.waitForTimeout(150);
+  }
+};
 /** Right-click a History row → Plugins → BetterScreenshot → Take a screenshot; `rec` moves the mouse visibly. */
 async function openShot(name, rec = false) {
   const r = row(name);

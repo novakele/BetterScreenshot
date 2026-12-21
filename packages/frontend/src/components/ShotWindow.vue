@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import Button from "primevue/button";
 import type { Exchange } from "shared";
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+  watch,
+} from "vue";
 
 import Switch from "./Switch.vue";
 
@@ -25,13 +33,21 @@ import {
   uniqueName,
 } from "@/profiles";
 import {
+  boxAt,
   caidoScheme,
   canCopyImages,
   capture,
   colourToken,
   draw,
+  type Handle,
+  handleAt,
+  handleCursor,
+  handlePoint,
+  HANDLES,
+  moveBox,
   pngBlob,
   type Rect,
+  resizeBox,
   SCALE,
   type Scheme,
 } from "@/screenshot";
@@ -516,25 +532,43 @@ const ANN_WIDTHS = [1, 2, 3, 4];
 const annColour = ref("fg-danger");
 const annWidth = ref(3);
 const previewImg = useTemplateRef<HTMLImageElement>("previewImg");
-const draft = ref<{
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}>();
-let dragStart: { x: number; y: number } | undefined;
-/** Drop any in-progress box: on pointer up/cancel, Annotate off, or a reflow. */
-const resetDraft = () => {
+/** The selected box (for move, resize, delete), as an index into annotations. */
+const selected = ref<number>();
+/** The box being dragged — new, moved or resized — shown live over the image. */
+const draft = ref<Rect>();
+const gesture = ref<"draw" | "move" | "resize">();
+let grab: { x: number; y: number } | undefined; // pointer at press, image px
+let origin: Rect | undefined; // the box as it was when the drag began
+let handle: Handle | undefined; // which handle a resize is dragging
+let liftIndex: number | undefined; // where a lifted box goes back
+const ANN_MIN = 16; // image px: smallest box you can draw or resize to
+/**
+ * End the current drag. `reinsert` puts a moved/resized box back untouched
+ * (a cancelled or interrupted edit must not lose it); a reflow clears instead.
+ */
+const cancelEdit = (reinsert: boolean) => {
+  if (
+    reinsert &&
+    (gesture.value === "move" || gesture.value === "resize") &&
+    origin &&
+    liftIndex !== undefined
+  ) {
+    const arr = annotations.value.slice();
+    arr.splice(liftIndex, 0, origin);
+    annotations.value = arr;
+  }
   draft.value = undefined;
-  dragStart = undefined;
+  gesture.value = undefined;
+  grab = origin = handle = liftIndex = undefined;
 };
 
 const panes = useTemplateRef<HTMLElement[]>("panes");
 const image = ref<string>();
 /** The image's size on screen: one image pixel per two screen pixels. */
 const imageStyle = ref<{ width: string }>();
-/** The image's width in its own (CSS) pixels, to map a drawn box onto it. */
+/** The image's size in its own (CSS) pixels, to map boxes onto it. */
 const imageWidthCss = ref(0);
+const imageHeightCss = ref(0);
 const problem = ref<string>();
 let drawing = 0;
 const redraw = async () => {
@@ -556,6 +590,7 @@ const redraw = async () => {
     const canvas = draw(capture(ordered, capturing), options);
     image.value = canvas.toDataURL("image/png");
     imageWidthCss.value = canvas.width / SCALE;
+    imageHeightCss.value = canvas.height / SCALE;
     imageStyle.value = { width: `${imageWidthCss.value}px` };
     problem.value = undefined;
   } catch (err) {
@@ -601,78 +636,229 @@ watch(
     frame,
   ],
   () => {
+    // A reflow moves the panes: every box (and any live edit) is now wrong.
     annotations.value = [];
-    // A reflow mid-drag would leave the draft on the old frame: drop it.
-    resetDraft();
+    selected.value = undefined;
+    cancelEdit(false);
   },
   { deep: true },
 );
-// Leaving Annotate, or opening the Parts panel, abandons any in-progress box.
+// Leaving Annotate, or opening the Parts panel, abandons any in-progress edit
+// (the box is kept) and drops the selection, so no handles linger.
 watch([annotate, choosing], ([on, inParts]) => {
-  if (!on || inParts) resetDraft();
+  if (!on || inParts) {
+    cancelEdit(true);
+    selected.value = undefined;
+  }
 });
 
+/** A pointer event in the image's own pixels, or undefined if it can't map. */
+const atImage = (e: PointerEvent) => {
+  if (!previewImg.value) return undefined;
+  const r = previewImg.value.getBoundingClientRect();
+  if (r.width <= 0) return undefined;
+  const f = imageWidthCss.value / r.width; // the preview may be shrunk
+  return {
+    x: (e.clientX - r.left) * f,
+    y: (e.clientY - r.top) * f,
+    tol: 9 * f,
+  };
+};
+/** Take a box out of the list so draw() stops painting it while it is edited. */
+const lift = (i: number, g: "move" | "resize") => {
+  const b = annotations.value[i];
+  if (!b) return;
+  origin = { ...b };
+  draft.value = { ...b };
+  liftIndex = i;
+  gesture.value = g;
+  annotations.value = annotations.value.filter((_, j) => j !== i);
+};
 const annPointerDown = (e: PointerEvent) => {
   // Left button only, so a right-click still reaches the image's own menu
   // (the plain-HTTP "Copy image"); one drag at a time; never in the Parts panel.
-  if (e.button !== 0 || dragStart) return;
+  if (e.button !== 0 || gesture.value) return;
   if (!annotate.value || choosing.value || !previewImg.value) return;
-  const r = previewImg.value.getBoundingClientRect();
-  if (r.width <= 0) return;
-  dragStart = { x: e.clientX - r.left, y: e.clientY - r.top };
-  draft.value = { left: dragStart.x, top: dragStart.y, width: 0, height: 0 };
+  const p = atImage(e);
+  if (!p) return;
+  grab = { x: p.x, y: p.y };
+  // A handle of the selected box resizes it.
+  const si = selected.value;
+  if (si !== undefined) {
+    const sel = annotations.value[si];
+    const h = sel ? handleAt(sel, p.x, p.y, p.tol) : undefined;
+    if (h) {
+      lift(si, "resize");
+      handle = h;
+      previewImg.value.setPointerCapture(e.pointerId);
+      return;
+    }
+  }
+  // A box under the pointer gets selected and moved.
+  const i = boxAt(annotations.value, p.x, p.y);
+  if (i >= 0) {
+    selected.value = i;
+    lift(i, "move");
+    previewImg.value.setPointerCapture(e.pointerId);
+    return;
+  }
+  // Empty space: deselect and draw a new box.
+  selected.value = undefined;
+  gesture.value = "draw";
+  draft.value = {
+    x: p.x,
+    y: p.y,
+    w: 0,
+    h: 0,
+    colour: annColour.value,
+    stroke: annWidth.value,
+  };
   previewImg.value.setPointerCapture(e.pointerId);
 };
+/** The cursor to show while hovering, by what is under the pointer. */
+const cursor = ref("crosshair");
+const previewStyle = computed(() => ({
+  ...imageStyle.value,
+  cursor: annotate.value && !choosing.value ? cursor.value : undefined,
+}));
 const annPointerMove = (e: PointerEvent) => {
-  if (!dragStart || !previewImg.value) return;
-  const r = previewImg.value.getBoundingClientRect();
-  const x = e.clientX - r.left;
-  const y = e.clientY - r.top;
-  draft.value = {
-    left: Math.min(x, dragStart.x),
-    top: Math.min(y, dragStart.y),
-    width: Math.abs(x - dragStart.x),
-    height: Math.abs(y - dragStart.y),
-  };
+  const p = atImage(e);
+  if (!gesture.value) {
+    if (!annotate.value || choosing.value || !p) {
+      cursor.value = "default";
+      return;
+    }
+    const sel =
+      selected.value !== undefined
+        ? annotations.value[selected.value]
+        : undefined;
+    const h = sel ? handleAt(sel, p.x, p.y, p.tol) : undefined;
+    cursor.value = h
+      ? handleCursor(h)
+      : boxAt(annotations.value, p.x, p.y) >= 0
+        ? "move"
+        : "crosshair";
+    return;
+  }
+  if (!p || !grab) return;
+  if (gesture.value === "draw") {
+    draft.value = {
+      x: Math.min(p.x, grab.x),
+      y: Math.min(p.y, grab.y),
+      w: Math.abs(p.x - grab.x),
+      h: Math.abs(p.y - grab.y),
+      colour: annColour.value,
+      stroke: annWidth.value,
+    };
+  } else if (gesture.value === "move" && origin) {
+    draft.value = {
+      ...origin,
+      ...moveBox(
+        origin,
+        p.x - grab.x,
+        p.y - grab.y,
+        imageWidthCss.value,
+        imageHeightCss.value,
+      ),
+    };
+  } else if (gesture.value === "resize" && origin && handle) {
+    draft.value = {
+      ...origin,
+      ...resizeBox(origin, handle, p.x, p.y, ANN_MIN),
+    };
+  }
 };
 const annPointerUp = () => {
   const d = draft.value;
-  const img = previewImg.value;
-  resetDraft();
-  if (!d || !img || d.width < 5 || d.height < 5) return;
-  // Displayed pixels to the image's own pixels: the preview may be shrunk.
-  const width = img.getBoundingClientRect().width;
-  if (width <= 0) return;
-  const f = imageWidthCss.value / width;
-  annotations.value = [
-    ...annotations.value,
-    {
-      x: d.left * f,
-      y: d.top * f,
-      w: d.width * f,
-      h: d.height * f,
-      colour: annColour.value,
-      stroke: annWidth.value,
-    },
-  ];
+  const g = gesture.value;
+  const i = liftIndex;
+  draft.value = undefined;
+  gesture.value = undefined;
+  grab = origin = handle = liftIndex = undefined;
+  if (!d) return;
+  if (g === "draw") {
+    if (d.w < ANN_MIN || d.h < ANN_MIN) return; // ignore a stray click
+    annotations.value = [...annotations.value, d];
+    selected.value = annotations.value.length - 1;
+    return;
+  }
+  // A moved or resized box goes back where it was, and stays selected.
+  const at = i ?? annotations.value.length;
+  const arr = annotations.value.slice();
+  arr.splice(at, 0, d);
+  annotations.value = arr;
+  selected.value = at;
 };
+const annPointerCancel = () => cancelEdit(true);
 /** Each colour token resolved for the chosen scheme, for the swatches. */
 const annSwatches = computed(() =>
   ANN_COLOURS.map((name) => ({ name, css: colourToken(name, scheme.value) })),
 );
-const annColourCss = computed(() => colourToken(annColour.value, scheme.value));
+/** Position (in % of the image) of a box, so it tracks a shrunk preview. */
+const asPercent = (b: Rect) => ({
+  left: `${(b.x / imageWidthCss.value) * 100}%`,
+  top: `${(b.y / imageHeightCss.value) * 100}%`,
+  width: `${(b.w / imageWidthCss.value) * 100}%`,
+  height: `${(b.h / imageHeightCss.value) * 100}%`,
+});
+const hasImage = computed(
+  () => imageWidthCss.value > 0 && imageHeightCss.value > 0,
+);
 const draftStyle = computed(() =>
-  draft.value
+  draft.value && hasImage.value
     ? {
-        left: `${draft.value.left}px`,
-        top: `${draft.value.top}px`,
-        width: `${draft.value.width}px`,
-        height: `${draft.value.height}px`,
-        borderColor: annColourCss.value,
-        borderWidth: `${annWidth.value}px`,
+        ...asPercent(draft.value),
+        borderColor: colourToken(draft.value.colour, scheme.value),
+        borderWidth: `${draft.value.stroke}px`,
       }
     : undefined,
 );
+/** The box the handles sit on: the live edit, else the selected box. */
+const selectionRect = computed<Rect | undefined>(() => {
+  if (gesture.value === "move" || gesture.value === "resize")
+    return draft.value;
+  return selected.value !== undefined
+    ? annotations.value[selected.value]
+    : undefined;
+});
+const handleDots = computed(() => {
+  const b = selectionRect.value;
+  if (!b || !annotate.value || choosing.value || !hasImage.value) return [];
+  return HANDLES.map((h) => {
+    const pt = handlePoint(b, h);
+    return {
+      h,
+      left: `${(pt.x / imageWidthCss.value) * 100}%`,
+      top: `${(pt.y / imageHeightCss.value) * 100}%`,
+      cursor: handleCursor(h),
+    };
+  });
+});
+const annUndo = () => {
+  annotations.value = annotations.value.slice(0, -1);
+  if (
+    selected.value !== undefined &&
+    selected.value >= annotations.value.length
+  )
+    selected.value = undefined;
+};
+const annClear = () => {
+  annotations.value = [];
+  selected.value = undefined;
+};
+/** Delete the selected box with Delete/Backspace, unless typing in a field. */
+const onKey = (e: KeyboardEvent) => {
+  if (e.key !== "Delete" && e.key !== "Backspace") return;
+  if (!annotate.value || choosing.value || selected.value === undefined) return;
+  const el = document.activeElement;
+  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+  e.preventDefault();
+  const i = selected.value;
+  annotations.value = annotations.value.filter((_, j) => j !== i);
+  selected.value = undefined;
+};
+onMounted(() => window.addEventListener("keydown", onKey));
+onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 const name = computed(() => {
   const method = /^\S+/.exec(exchange.request.head)?.[0] ?? "request";
@@ -1100,7 +1286,7 @@ const lineCount = (event: Event) => {
                   class="flex-1 px-2 py-1.5 rounded border border-line-subtle cursor-pointer hover:bg-surface-hover disabled:opacity-50 disabled:cursor-default"
                   :disabled="annotations.length === 0"
                   data-testid="ann-undo"
-                  @click="annotations = annotations.slice(0, -1)"
+                  @click="annUndo"
                 >
                   Undo
                 </button>
@@ -1109,14 +1295,15 @@ const lineCount = (event: Event) => {
                   class="flex-1 px-2 py-1.5 rounded border border-line-subtle cursor-pointer hover:bg-surface-hover disabled:opacity-50 disabled:cursor-default"
                   :disabled="annotations.length === 0"
                   data-testid="ann-clear"
-                  @click="annotations = []"
+                  @click="annClear"
                 >
                   Clear
                 </button>
               </div>
               <span class="text-caption text-fg-muted">
-                Drag on the preview to draw a box. Boxes are part of the image,
-                so Copy and Save include them.
+                Drag on the preview to draw a box. Click a box to select it,
+                then drag it to move or drag a handle to resize; Delete removes
+                it. Boxes are part of the image, so Copy and Save include them.
               </span>
             </template>
           </section>
@@ -1233,27 +1420,38 @@ const lineCount = (event: Event) => {
         >
           <div v-if="image" class="relative mx-auto w-fit max-w-full">
             <!-- Handlers live on the image itself, so a right-click still
-                 reaches its native "Copy image". The draft box floats above
-                 but lets pointer events through. -->
+                 reaches its native "Copy image". The draft box and the resize
+                 handles float above but let pointer events through. -->
             <img
               ref="previewImg"
               :src="image"
-              :style="imageStyle"
+              :style="previewStyle"
               alt="Preview of the screenshot"
               class="block max-w-full"
-              :class="{ 'cursor-crosshair': annotate && !choosing }"
               draggable="false"
               data-testid="shot-preview"
               @pointerdown="annPointerDown"
               @pointermove="annPointerMove"
               @pointerup="annPointerUp"
-              @pointercancel="resetDraft"
-              @lostpointercapture="resetDraft"
+              @pointercancel="annPointerCancel"
+              @lostpointercapture="annPointerCancel"
             />
             <div
               v-if="draft"
               class="absolute rounded border-solid pointer-events-none"
               :style="draftStyle"
+              data-testid="ann-draft"
+            ></div>
+            <div
+              v-for="dot in handleDots"
+              :key="dot.h"
+              class="absolute w-2.5 h-2.5 rounded border border-solid border-line-subtle bg-fg-secondary pointer-events-none"
+              :style="{
+                left: dot.left,
+                top: dot.top,
+                transform: 'translate(-50%, -50%)',
+              }"
+              :data-testid="`ann-handle-${dot.h}`"
             ></div>
           </div>
           <p v-else class="p-3" data-testid="shot-problem">

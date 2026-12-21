@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  boxAt,
+  handleAt,
+  handleCursor,
+  handlePoint,
+  moveBox,
+  resizeBox,
+} from "../src/screenshot";
+
+const box = { x: 10, y: 20, w: 100, h: 50 };
+
+describe("handlePoint", () => {
+  it("places each handle on the box", () => {
+    expect(handlePoint(box, "nw")).toEqual({ x: 10, y: 20 });
+    expect(handlePoint(box, "se")).toEqual({ x: 110, y: 70 });
+    expect(handlePoint(box, "n")).toEqual({ x: 60, y: 20 });
+    expect(handlePoint(box, "e")).toEqual({ x: 110, y: 45 });
+  });
+});
+
+describe("handleAt", () => {
+  it("finds a handle within tolerance, nothing outside it", () => {
+    expect(handleAt(box, 12, 22, 5)).toBe("nw");
+    expect(handleAt(box, 110, 70, 3)).toBe("se");
+    expect(handleAt(box, 60, 45, 5)).toBeUndefined(); // centre is no handle
+    expect(handleAt(box, 200, 200, 5)).toBeUndefined();
+  });
+});
+
+describe("boxAt", () => {
+  const a = { x: 0, y: 0, w: 50, h: 50 };
+  const b = { x: 20, y: 20, w: 50, h: 50 };
+  it("returns the topmost (last) box under the point", () => {
+    expect(boxAt([a, b], 30, 30)).toBe(1); // overlap → last wins
+    expect(boxAt([a, b], 5, 5)).toBe(0);
+    expect(boxAt([a, b], 200, 200)).toBe(-1);
+  });
+});
+
+describe("resizeBox", () => {
+  it("drags one corner, keeps the opposite fixed", () => {
+    expect(resizeBox(box, "se", 160, 120, 8)).toEqual({
+      x: 10,
+      y: 20,
+      w: 150,
+      h: 100,
+    });
+    expect(resizeBox(box, "nw", 0, 0, 8)).toEqual({
+      x: 0,
+      y: 0,
+      w: 110,
+      h: 70,
+    });
+  });
+  it("an edge handle changes only its axis", () => {
+    expect(resizeBox(box, "e", 200, 999, 8)).toEqual({
+      x: 10,
+      y: 20,
+      w: 190,
+      h: 50,
+    });
+  });
+  it("never shrinks below min or flips the box", () => {
+    const r = resizeBox(box, "se", 0, 0, 8); // dragged past the top-left
+    expect(r).toEqual({ x: 10, y: 20, w: 8, h: 8 });
+  });
+});
+
+describe("moveBox", () => {
+  it("moves by the delta", () => {
+    expect(moveBox(box, 5, -4, 1000, 1000)).toMatchObject({ x: 15, y: 16 });
+  });
+  it("keeps the box whole inside the image", () => {
+    expect(moveBox(box, 10_000, 10_000, 200, 100)).toMatchObject({
+      x: 100,
+      y: 50,
+    });
+    expect(moveBox(box, -10_000, -10_000, 200, 100)).toMatchObject({
+      x: 0,
+      y: 0,
+    });
+  });
+});
+
+describe("handleCursor", () => {
+  it("maps handles to resize cursors", () => {
+    expect(handleCursor("n")).toBe("ns-resize");
+    expect(handleCursor("w")).toBe("ew-resize");
+    expect(handleCursor("nw")).toBe("nwse-resize");
+    expect(handleCursor("ne")).toBe("nesw-resize");
+  });
+});

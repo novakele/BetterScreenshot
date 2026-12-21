@@ -2,8 +2,8 @@
  * Draws the request and response panes as an image. Everything happens in the
  * page: no request leaves Caido, and no library is needed.
  */
-import { ROLES } from "@/highlight";
-import { GAP, layoutPanes, type Pane } from "@/layout";
+import { ROLES } from "./highlight";
+import { GAP, layoutPanes, type Pane } from "./layout";
 
 export type Scheme = "dark" | "light";
 /** A rectangle the user drew, in image (CSS) pixels from the top-left. */
@@ -17,6 +17,79 @@ export type Rect = {
   stroke: number;
 };
 export type Options = { scheme: Scheme; frame: boolean; annotations?: Rect[] };
+
+// --- Selecting, moving and resizing a box (all in image pixels) ---
+type XYWH = { x: number; y: number; w: number; h: number };
+/** The eight resize handles, named by the compass point they sit on. */
+export const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
+export type Handle = (typeof HANDLES)[number];
+
+/** Where a handle sits on a box. */
+export function handlePoint(b: XYWH, h: Handle): { x: number; y: number } {
+  return {
+    x: h.includes("w") ? b.x : h.includes("e") ? b.x + b.w : b.x + b.w / 2,
+    y: h.includes("n") ? b.y : h.includes("s") ? b.y + b.h : b.y + b.h / 2,
+  };
+}
+/** The handle of `b` within `tol` of (x, y), or undefined. */
+export function handleAt(
+  b: XYWH,
+  x: number,
+  y: number,
+  tol: number,
+): Handle | undefined {
+  return HANDLES.find((h) => {
+    const p = handlePoint(b, h);
+    return Math.abs(p.x - x) <= tol && Math.abs(p.y - y) <= tol;
+  });
+}
+/** The topmost box containing (x, y), or -1. Later boxes are drawn on top. */
+export function boxAt(boxes: XYWH[], x: number, y: number): number {
+  for (let i = boxes.length - 1; i >= 0; i--) {
+    const b = boxes[i];
+    if (b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return i;
+  }
+  return -1;
+}
+/** Resize by dragging `h` to (x, y); the opposite side stays, `min` is kept. */
+export function resizeBox(
+  b: XYWH,
+  h: Handle,
+  x: number,
+  y: number,
+  min: number,
+): XYWH {
+  let left = b.x;
+  let right = b.x + b.w;
+  let top = b.y;
+  let bottom = b.y + b.h;
+  if (h.includes("w")) left = Math.min(x, right - min);
+  if (h.includes("e")) right = Math.max(x, left + min);
+  if (h.includes("n")) top = Math.min(y, bottom - min);
+  if (h.includes("s")) bottom = Math.max(y, top + min);
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+/** Move by (dx, dy), kept whole inside a `maxW` × `maxH` image. */
+export function moveBox(
+  b: XYWH,
+  dx: number,
+  dy: number,
+  maxW: number,
+  maxH: number,
+): XYWH {
+  return {
+    x: Math.max(0, Math.min(b.x + dx, maxW - b.w)),
+    y: Math.max(0, Math.min(b.y + dy, maxH - b.h)),
+    w: b.w,
+    h: b.h,
+  };
+}
+/** The CSS cursor for a handle. */
+export function handleCursor(h: Handle): string {
+  if (h === "n" || h === "s") return "ns-resize";
+  if (h === "e" || h === "w") return "ew-resize";
+  return h === "nw" || h === "se" ? "nwse-resize" : "nesw-resize";
+}
 /** Match: panes of one size, the same height side by side, the same width stacked. */
 export type CaptureOptions = { match: boolean };
 
@@ -42,7 +115,10 @@ export type Snapshot = {
 const MAX_HEIGHT = 8000;
 export const SCALE = 2;
 
-const measure = document.createElement("canvas").getContext("2d");
+const measure =
+  typeof document === "undefined"
+    ? null
+    : document.createElement("canvas").getContext("2d");
 
 export const caidoScheme = (): Scheme =>
   getComputedStyle(document.documentElement).colorScheme === "light"
