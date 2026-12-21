@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2]
+
+- **Fixed a black line on the right and bottom edges of a copied image.** The edges were a transparent strip that stayed invisible when you saved the PNG but turned black when the image was pasted from the clipboard. Saved images were never affected.
+
 ## [0.1.1]
 
 - **New window layout**: the settings are in a panel on the left, in groups (Show, Bodies, Hide and redact, Image), each choice a switch. The Image settings fold into one summary line. **Parts…** opens over the panel. Copy and Save are at the bottom with the reminder to check the image. The preview shows the image at its real size. The window never grows taller than the screen: the settings and the preview scroll on their own
