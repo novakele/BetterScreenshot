@@ -540,6 +540,7 @@ const gesture = ref<"draw" | "move" | "resize">();
 let grab: { x: number; y: number } | undefined; // pointer at press, image px
 let origin: Rect | undefined; // the box as it was when the drag began
 let handle: Handle | undefined; // which handle a resize is dragging
+let handleOffset: { x: number; y: number } | undefined; // grab point vs handle
 let liftIndex: number | undefined; // where a lifted box goes back
 const ANN_MIN = 16; // image px: smallest box you can draw or resize to
 /**
@@ -559,7 +560,7 @@ const cancelEdit = (reinsert: boolean) => {
   }
   draft.value = undefined;
   gesture.value = undefined;
-  grab = origin = handle = liftIndex = undefined;
+  grab = origin = handle = handleOffset = liftIndex = undefined;
 };
 
 const panes = useTemplateRef<HTMLElement[]>("panes");
@@ -684,12 +685,14 @@ const annPointerDown = (e: PointerEvent) => {
   grab = { x: p.x, y: p.y };
   // A handle of the selected box resizes it.
   const si = selected.value;
-  if (si !== undefined) {
-    const sel = annotations.value[si];
-    const h = sel ? handleAt(sel, p.x, p.y, p.tol) : undefined;
+  const sel = si !== undefined ? annotations.value[si] : undefined;
+  if (si !== undefined && sel) {
+    const h = handleAt(sel, p.x, p.y, p.tol);
     if (h) {
       lift(si, "resize");
       handle = h;
+      const hp = handlePoint(sel, h);
+      handleOffset = { x: p.x - hp.x, y: p.y - hp.y };
       previewImg.value.setPointerCapture(e.pointerId);
       return;
     }
@@ -762,9 +765,12 @@ const annPointerMove = (e: PointerEvent) => {
       ),
     };
   } else if (gesture.value === "resize" && origin && handle) {
+    // Keep the grab point's offset from the handle, so the edge doesn't jump.
+    const ox = handleOffset?.x ?? 0;
+    const oy = handleOffset?.y ?? 0;
     draft.value = {
       ...origin,
-      ...resizeBox(origin, handle, p.x, p.y, ANN_MIN),
+      ...resizeBox(origin, handle, p.x - ox, p.y - oy, ANN_MIN),
     };
   }
 };
@@ -774,7 +780,7 @@ const annPointerUp = () => {
   const i = liftIndex;
   draft.value = undefined;
   gesture.value = undefined;
-  grab = origin = handle = liftIndex = undefined;
+  grab = origin = handle = handleOffset = liftIndex = undefined;
   if (!d) return;
   if (g === "draw") {
     if (d.w < ANN_MIN || d.h < ANN_MIN) return; // ignore a stray click
@@ -849,9 +855,15 @@ const annClear = () => {
 /** Delete the selected box with Delete/Backspace, unless typing in a field. */
 const onKey = (e: KeyboardEvent) => {
   if (e.key !== "Delete" && e.key !== "Backspace") return;
+  // Not mid-drag: the selected index is stale while a box is lifted out.
+  if (gesture.value) return;
   if (!annotate.value || choosing.value || selected.value === undefined) return;
   const el = document.activeElement;
-  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+  if (
+    el instanceof HTMLElement &&
+    (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+  )
+    return;
   e.preventDefault();
   const i = selected.value;
   annotations.value = annotations.value.filter((_, j) => j !== i);

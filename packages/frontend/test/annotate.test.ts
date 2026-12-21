@@ -17,6 +17,10 @@ describe("handlePoint", () => {
     expect(handlePoint(box, "se")).toEqual({ x: 110, y: 70 });
     expect(handlePoint(box, "n")).toEqual({ x: 60, y: 20 });
     expect(handlePoint(box, "e")).toEqual({ x: 110, y: 45 });
+    expect(handlePoint(box, "s")).toEqual({ x: 60, y: 70 });
+    expect(handlePoint(box, "w")).toEqual({ x: 10, y: 45 });
+    expect(handlePoint(box, "sw")).toEqual({ x: 10, y: 70 });
+    expect(handlePoint(box, "ne")).toEqual({ x: 110, y: 20 });
   });
 });
 
@@ -36,6 +40,11 @@ describe("boxAt", () => {
     expect(boxAt([a, b], 30, 30)).toBe(1); // overlap → last wins
     expect(boxAt([a, b], 5, 5)).toBe(0);
     expect(boxAt([a, b], 200, 200)).toBe(-1);
+  });
+  it("counts the exact edge as inside, and handles an empty list", () => {
+    expect(boxAt([a], 0, 0)).toBe(0); // top-left corner
+    expect(boxAt([a], 50, 50)).toBe(0); // bottom-right corner
+    expect(boxAt([], 10, 10)).toBe(-1);
   });
 });
 
@@ -61,6 +70,42 @@ describe("resizeBox", () => {
       w: 190,
       h: 50,
     });
+    expect(resizeBox(box, "w", 0, 999, 8)).toEqual({ x: 0, y: 20, w: 110, h: 50 });
+    expect(resizeBox(box, "n", 999, 0, 8)).toEqual({ x: 10, y: 0, w: 100, h: 70 });
+    expect(resizeBox(box, "s", 999, 200, 8)).toEqual({
+      x: 10,
+      y: 20,
+      w: 100,
+      h: 180,
+    });
+  });
+  it("the other corners anchor the opposite corner", () => {
+    expect(resizeBox(box, "ne", 200, 0, 8)).toEqual({
+      x: 10,
+      y: 0,
+      w: 190,
+      h: 70,
+    });
+    expect(resizeBox(box, "sw", 0, 200, 8)).toEqual({
+      x: 0,
+      y: 20,
+      w: 110,
+      h: 180,
+    });
+  });
+  it("clamps to min when an edge is dragged across the box", () => {
+    expect(resizeBox(box, "e", -999, 45, 8)).toEqual({
+      x: 10,
+      y: 20,
+      w: 8,
+      h: 50,
+    }); // east edge dragged far west
+    expect(resizeBox(box, "nw", 999, 999, 8)).toEqual({
+      x: 102,
+      y: 62,
+      w: 8,
+      h: 8,
+    }); // nw dragged past the se corner
   });
   it("never shrinks below min or flips the box", () => {
     const r = resizeBox(box, "se", 0, 0, 8); // dragged past the top-left
@@ -81,6 +126,9 @@ describe("moveBox", () => {
       x: 0,
       y: 0,
     });
+  });
+  it("pins a box larger than the image to the top-left (no crash)", () => {
+    expect(moveBox(box, 5, 5, 50, 30)).toMatchObject({ x: 0, y: 0 });
   });
 });
 
