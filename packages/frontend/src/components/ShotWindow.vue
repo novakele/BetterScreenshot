@@ -433,6 +433,9 @@ const groups = computed(() => {
 
 /** The response size and time, when asked for, as one muted line. */
 const responseInfo = computed(() => {
+  // Only shown on the response pane: stays empty when the response is hidden,
+  // so toggling it there does not needlessly reflow or clear annotations.
+  if (show.value === "request") return "";
   const parts: string[] = [];
   if (showSize.value && exchange.size !== undefined)
     parts.push(`${exchange.size.toLocaleString("en-US")} bytes`);
@@ -486,6 +489,19 @@ const ANN_COLOURS = ["fg-danger", "fg-warn", "fg-success", "fg-info"];
 const ANN_WIDTHS = [1, 2, 3, 4];
 const annColour = ref("fg-danger");
 const annWidth = ref(3);
+const previewImg = useTemplateRef<HTMLImageElement>("previewImg");
+const draft = ref<{
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}>();
+let dragStart: { x: number; y: number } | undefined;
+/** Drop any in-progress box: on pointer up/cancel, Annotate off, or a reflow. */
+const resetDraft = () => {
+  draft.value = undefined;
+  dragStart = undefined;
+};
 
 const panes = useTemplateRef<HTMLElement[]>("panes");
 const image = ref<string>();
@@ -560,24 +576,26 @@ watch(
   ],
   () => {
     annotations.value = [];
+    // A reflow mid-drag would leave the draft on the old frame: drop it.
+    resetDraft();
   },
   { deep: true },
 );
+// Leaving Annotate, or opening the Parts panel, abandons any in-progress box.
+watch([annotate, choosing], ([on, inParts]) => {
+  if (!on || inParts) resetDraft();
+});
 
-const previewImg = useTemplateRef<HTMLImageElement>("previewImg");
-const draft = ref<{
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}>();
-let dragStart: { x: number; y: number } | undefined;
 const annPointerDown = (e: PointerEvent) => {
-  if (!annotate.value || !previewImg.value) return;
+  // Left button only, so a right-click still reaches the image's own menu
+  // (the plain-HTTP "Copy image"); one drag at a time; never in the Parts panel.
+  if (e.button !== 0 || dragStart) return;
+  if (!annotate.value || choosing.value || !previewImg.value) return;
   const r = previewImg.value.getBoundingClientRect();
+  if (r.width <= 0) return;
   dragStart = { x: e.clientX - r.left, y: e.clientY - r.top };
   draft.value = { left: dragStart.x, top: dragStart.y, width: 0, height: 0 };
-  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  previewImg.value.setPointerCapture(e.pointerId);
 };
 const annPointerMove = (e: PointerEvent) => {
   if (!dragStart || !previewImg.value) return;
@@ -593,12 +611,13 @@ const annPointerMove = (e: PointerEvent) => {
 };
 const annPointerUp = () => {
   const d = draft.value;
-  draft.value = undefined;
-  dragStart = undefined;
-  if (!d || !previewImg.value || d.width < 5 || d.height < 5) return;
+  const img = previewImg.value;
+  resetDraft();
+  if (!d || !img || d.width < 5 || d.height < 5) return;
   // Displayed pixels to the image's own pixels: the preview may be shrunk.
-  const f =
-    imageWidthCss.value / previewImg.value.getBoundingClientRect().width;
+  const width = img.getBoundingClientRect().width;
+  if (width <= 0) return;
+  const f = imageWidthCss.value / width;
   annotations.value = [
     ...annotations.value,
     {
@@ -1171,28 +1190,29 @@ const lineCount = (event: Event) => {
           class="flex-1 min-h-0 overflow-auto rounded border border-line-subtle bg-surface-subtle p-3"
         >
           <div v-if="image" class="relative mx-auto w-fit max-w-full">
+            <!-- Handlers live on the image itself, so a right-click still
+                 reaches its native "Copy image". The draft box floats above
+                 but lets pointer events through. -->
             <img
               ref="previewImg"
               :src="image"
               :style="imageStyle"
               alt="Preview of the screenshot"
               class="block max-w-full"
+              :class="{ 'cursor-crosshair': annotate && !choosing }"
+              draggable="false"
               data-testid="shot-preview"
-            />
-            <div
-              class="absolute inset-0"
-              :class="annotate ? 'cursor-crosshair' : 'pointer-events-none'"
-              data-testid="ann-surface"
               @pointerdown="annPointerDown"
               @pointermove="annPointerMove"
               @pointerup="annPointerUp"
-            >
-              <div
-                v-if="draft"
-                class="absolute rounded border-solid pointer-events-none"
-                :style="draftStyle"
-              ></div>
-            </div>
+              @pointercancel="resetDraft"
+              @lostpointercapture="resetDraft"
+            />
+            <div
+              v-if="draft"
+              class="absolute rounded border-solid pointer-events-none"
+              :style="draftStyle"
+            ></div>
           </div>
           <p v-else class="p-3" data-testid="shot-problem">
             {{ problem ?? "Preparing the image…" }}

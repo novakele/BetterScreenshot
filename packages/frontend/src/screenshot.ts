@@ -232,16 +232,22 @@ function definitionOf(variable: string): string | undefined {
  * for a scheme, even the one not on screen. Concrete, so a drawn box keeps its
  * colour in the exported image. Same probe technique as `palette()`.
  */
-export function colourToken(name: string, scheme: Scheme): string {
+export function colourToken(
+  name: string,
+  scheme: Scheme,
+  fallback = "CanvasText",
+): string {
   const light = scheme === "light";
   const probe = document.createElement("span");
   document.body.append(probe);
   probe.style.cssText = `--lightningcss-light: ${light ? "initial" : ""}; --lightningcss-dark: ${light ? "" : "initial"}; color-scheme: ${scheme}`;
   const variable = `--color-${name}`;
+  // The fallback keeps a box visible if Caido ever drops the token: a missing
+  // custom property would otherwise inherit the page's text colour.
   probe.style.color =
     scheme === caidoScheme()
-      ? `var(${variable})`
-      : (definitionOf(variable) ?? `var(${variable})`);
+      ? `var(${variable}, ${fallback})`
+      : (definitionOf(variable) ?? `var(${variable}, ${fallback})`);
   const colour = getComputedStyle(probe).color;
   probe.remove();
   return colour;
