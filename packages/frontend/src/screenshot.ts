@@ -453,11 +453,6 @@ export function draw(
       const colour = colourToken(r.colour, scheme);
       ctx.beginPath();
       ctx.roundRect(r.x, r.y, r.w, r.h, 3);
-      ctx.save();
-      ctx.globalAlpha = 0.12;
-      ctx.fillStyle = colour;
-      ctx.fill();
-      ctx.restore();
       ctx.lineWidth = r.stroke;
       ctx.strokeStyle = colour;
       ctx.stroke();
