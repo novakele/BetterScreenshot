@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.6]
 
 - The profile dropdown is hidden until you have saved a profile, so a new user does not see an empty one.
 - Annotation boxes are now a plain outline with a see-through middle, instead of a faint tinted fill, so they never wash out the text they frame.
