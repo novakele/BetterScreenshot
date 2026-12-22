@@ -14,6 +14,21 @@ import {
 import Switch from "./Switch.vue";
 
 import {
+  countRows,
+  fetchRows,
+  listSessions,
+  payloadCount,
+  type SessionRef,
+} from "@/automate";
+import {
+  type AutomateRow,
+  buildTable,
+  columnsFor,
+  summaryLine,
+  tallyStatuses,
+  type Visible,
+} from "@/automateTable";
+import {
   type Choice,
   type Choices,
   type Mode,
@@ -50,13 +65,21 @@ import {
   resizeBox,
   SCALE,
   type Scheme,
+  tableSnapshot,
 } from "@/screenshot";
 import type { FrontendSDK } from "@/types";
 
-const { sdk, exchange, notes } = defineProps<{
+const {
+  sdk,
+  exchange,
+  notes,
+  automate = false,
+} = defineProps<{
   sdk: FrontendSDK;
   exchange: Exchange;
   notes: string[];
+  /** Automate mode: draw a results table instead of the request/response. */
+  automate?: boolean;
 }>();
 
 type Show = "both" | Part;
@@ -571,12 +594,122 @@ const imageStyle = ref<{ width: string }>();
 const imageWidthCss = ref(0);
 const imageHeightCss = ref(0);
 const problem = ref<string>();
+
+// --- Automate mode: the results table ---
+const fontProbe = useTemplateRef<HTMLElement>("fontProbe");
+const sessions = ref<SessionRef[]>([]);
+const sessionId = ref("");
+const entryId = ref("");
+const rows = ref<AutomateRow[]>([]);
+const total = ref(0);
+const rangeFrom = ref(1);
+const rangeTo = ref(20);
+const truncateAt = ref(40);
+const showSummary = ref(true);
+const colVisible = ref<Visible>({
+  id: true,
+  status: true,
+  length: true,
+  roundtrip: true,
+  payloadsOff: [],
+});
+const loadingRows = ref(false);
+
+const entries = computed(
+  () => sessions.value.find((s) => s.id === sessionId.value)?.entries ?? [],
+);
+const payloads = computed(() => payloadCount(rows.value));
+const automateTitle = computed(() => {
+  const s = sessions.value.find((x) => x.id === sessionId.value);
+  const e = entries.value.find((x) => x.id === entryId.value);
+  return ["Automate", s?.name, e?.name].filter(Boolean).join(" · ");
+});
+const payloadOn = (i: number) =>
+  !(colVisible.value.payloadsOff ?? []).includes(i);
+const togglePayload = (i: number) => {
+  const off = new Set(colVisible.value.payloadsOff ?? []);
+  if (off.has(i)) off.delete(i);
+  else off.add(i);
+  colVisible.value = {
+    ...colVisible.value,
+    payloadsOff: [...off].sort((a, b) => a - b),
+  };
+};
+
+const loadRows = async () => {
+  if (!entryId.value) {
+    rows.value = [];
+    total.value = 0;
+    await redraw();
+    return;
+  }
+  loadingRows.value = true;
+  try {
+    total.value = await countRows(sdk, entryId.value);
+    rows.value = await fetchRows(
+      sdk,
+      entryId.value,
+      rangeFrom.value,
+      rangeTo.value,
+    );
+    problem.value = undefined;
+  } catch (err) {
+    rows.value = [];
+    problem.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    loadingRows.value = false;
+  }
+  await redraw();
+};
+
 let drawing = 0;
 const redraw = async () => {
   const turn = ++drawing;
   await nextTick();
   await document.fonts.ready;
-  if (turn !== drawing || !panes.value) return;
+  if (turn !== drawing) return;
+  if (automate) {
+    const probe = fontProbe.value;
+    if (!probe) return;
+    try {
+      const cs = getComputedStyle(probe);
+      const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const model = buildTable(
+        rows.value,
+        columnsFor(payloads.value, colVisible.value),
+        {
+          truncateAt: truncateAt.value,
+          colours: colours.value,
+          ...(showSummary.value
+            ? { summary: summaryLine(total.value, tallyStatuses(rows.value)) }
+            : {}),
+        },
+      );
+      const canvas = draw(
+        tableSnapshot(model, {
+          font,
+          scheme: scheme.value,
+          colours: colours.value,
+          title: automateTitle.value,
+        }),
+        {
+          scheme: scheme.value,
+          frame: frame.value,
+          annotations: annotations.value,
+        },
+      );
+      image.value = canvas.toDataURL("image/png");
+      imageWidthCss.value = canvas.width / SCALE;
+      imageHeightCss.value = canvas.height / SCALE;
+      imageStyle.value = { width: `${imageWidthCss.value}px` };
+      problem.value = undefined;
+    } catch (err) {
+      image.value = undefined;
+      problem.value = err instanceof Error ? err.message : String(err);
+    }
+    return;
+  }
+  if (!panes.value) return;
   try {
     const options = {
       scheme: scheme.value,
@@ -611,6 +744,9 @@ watch(
     scheme,
     frame,
     annotations,
+    truncateAt,
+    showSummary,
+    colVisible,
   ],
   redraw,
   {
@@ -618,6 +754,14 @@ watch(
     deep: true,
   },
 );
+
+// Automate mode: re-fetch when the chosen entry or row range changes.
+watch(sessionId, () => {
+  entryId.value = entries.value[0]?.id ?? "";
+});
+watch([entryId, rangeFrom, rangeTo], () => {
+  if (automate) void loadRows();
+});
 
 // Annotations are in image pixels, so anything that moves the panes would
 // leave a box on the wrong place. Clear them when the image reflows. Colours
@@ -635,6 +779,10 @@ watch(
     lines,
     numbers,
     frame,
+    rows,
+    truncateAt,
+    showSummary,
+    colVisible,
   ],
   () => {
     // A reflow moves the panes: every box (and any live edit) is now wrong.
@@ -869,12 +1017,24 @@ const onKey = (e: KeyboardEvent) => {
   annotations.value = annotations.value.filter((_, j) => j !== i);
   selected.value = undefined;
 };
-onMounted(() => window.addEventListener("keydown", onKey));
+onMounted(() => {
+  window.addEventListener("keydown", onKey);
+  if (automate) {
+    sessions.value = listSessions(sdk);
+    const first = sessions.value[0];
+    if (first) {
+      sessionId.value = first.id;
+      entryId.value = first.entries[0]?.id ?? "";
+    }
+    void loadRows();
+  }
+});
 onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 const name = computed(() => {
-  const method = /^\S+/.exec(exchange.request.head)?.[0] ?? "request";
   const time = new Date().toLocaleString("sv").replace(/\D/g, "-");
+  if (automate) return `automate-${time}`.replace(/[^\w.-]/g, "_");
+  const method = /^\S+/.exec(exchange.request.head)?.[0] ?? "request";
   return `${exchange.host}-${method}-${time}`.replace(/[^\w.-]/g, "_");
 });
 
@@ -923,7 +1083,7 @@ const lineCount = (event: Event) => {
         data-testid="settings"
       >
         <template v-if="!choosing">
-          <section class="flex flex-col gap-2">
+          <section v-if="!automate" class="flex flex-col gap-2">
             <h2 class="text-caption font-bold uppercase text-fg-muted">
               Profiles
             </h2>
@@ -1046,7 +1206,133 @@ const lineCount = (event: Event) => {
             </div>
           </section>
 
-          <section class="flex flex-col gap-2">
+          <section v-if="automate" class="flex flex-col gap-2">
+            <h2 class="text-caption font-bold uppercase text-fg-muted">
+              Automate
+            </h2>
+            <label class="flex flex-col gap-1">
+              Session
+              <select
+                v-model="sessionId"
+                class="px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
+                data-testid="automate-session"
+              >
+                <option v-for="s in sessions" :key="s.id" :value="s.id">
+                  {{ s.name }}
+                </option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              Attack
+              <select
+                v-model="entryId"
+                class="px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
+                data-testid="automate-entry"
+              >
+                <option v-for="e in entries" :key="e.id" :value="e.id">
+                  {{ e.name }}
+                </option>
+              </select>
+            </label>
+            <div
+              class="flex items-center justify-between gap-2"
+              title="The rows to show, by position in the run (1 is the first)"
+            >
+              Rows
+              <span class="flex items-center gap-1">
+                <input
+                  type="number"
+                  min="1"
+                  max="100000"
+                  class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                  :value="rangeFrom"
+                  data-testid="automate-from"
+                  @change="rangeFrom = number($event, 1, 100000)"
+                />
+                to
+                <input
+                  type="number"
+                  min="1"
+                  max="100000"
+                  class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                  :value="rangeTo"
+                  data-testid="automate-to"
+                  @change="rangeTo = number($event, 1, 100000)"
+                />
+              </span>
+            </div>
+            <label
+              class="flex items-center justify-between gap-2"
+              title="Cut long cells to this many characters. Empty: keep them whole"
+            >
+              Truncate to
+              <span class="flex items-center gap-1">
+                <input
+                  type="number"
+                  min="0"
+                  max="1000"
+                  placeholder="none"
+                  class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                  :value="truncateAt === 0 ? '' : truncateAt"
+                  data-testid="automate-truncate"
+                  @change="truncateAt = number($event, 0, 1000)"
+                />
+                chars
+              </span>
+            </label>
+            <div class="flex items-center justify-between gap-2">
+              Summary
+              <Switch
+                v-model="showSummary"
+                label="Summary"
+                :options="ON_OFF"
+                testid="automate-summary"
+              />
+            </div>
+            <div class="flex flex-col gap-1">
+              <span class="text-caption text-fg-muted">Columns</span>
+              <div class="flex flex-wrap gap-x-3 gap-y-1">
+                <label class="flex items-center gap-1.5">
+                  <input v-model="colVisible.id" type="checkbox" /> ID
+                </label>
+                <label
+                  v-for="i in payloads"
+                  :key="i"
+                  class="flex items-center gap-1.5"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="payloadOn(i - 1)"
+                    @change="togglePayload(i - 1)"
+                  />
+                  Payload {{ i }}
+                </label>
+                <label class="flex items-center gap-1.5">
+                  <input v-model="colVisible.status" type="checkbox" /> Status
+                </label>
+                <label class="flex items-center gap-1.5">
+                  <input v-model="colVisible.length" type="checkbox" /> Length
+                </label>
+                <label class="flex items-center gap-1.5">
+                  <input v-model="colVisible.roundtrip" type="checkbox" />
+                  Roundtrip
+                </label>
+              </div>
+            </div>
+            <span
+              v-if="loadingRows"
+              class="text-caption text-fg-muted"
+              data-testid="automate-loading"
+              >Loading…</span
+            >
+            <span
+              v-else-if="sessions.length === 0"
+              class="text-caption text-fg-muted"
+              >No Automate sessions yet.</span
+            >
+          </section>
+
+          <section v-if="!automate" class="flex flex-col gap-2">
             <h2 class="text-caption font-bold uppercase text-fg-muted">Show</h2>
             <div class="flex items-center justify-between gap-2">
               Part
@@ -1081,6 +1367,7 @@ const lineCount = (event: Event) => {
           </section>
 
           <section
+            v-if="!automate"
             class="flex flex-col gap-2"
             title="Pretty: indent JSON and GraphQL, one tag per line for HTML and XML. Only white space changes"
           >
@@ -1126,7 +1413,7 @@ const lineCount = (event: Event) => {
             </label>
           </section>
 
-          <section class="flex flex-col gap-2">
+          <section v-if="!automate" class="flex flex-col gap-2">
             <h2 class="text-caption font-bold uppercase text-fg-muted">
               Hide and redact
             </h2>
@@ -1172,6 +1459,7 @@ const lineCount = (event: Event) => {
             </button>
             <template v-if="imageOpen">
               <label
+                v-if="!automate"
                 class="flex items-center justify-between gap-2"
                 title="Wrap the text after this many characters. Empty: no wrapping"
               >
@@ -1187,7 +1475,10 @@ const lineCount = (event: Event) => {
                   @change="columns = number($event, 20, 1000)"
                 />
               </label>
-              <div class="flex items-center justify-between gap-2">
+              <div
+                v-if="!automate"
+                class="flex items-center justify-between gap-2"
+              >
                 Line numbers
                 <Switch
                   v-model="numbers"
@@ -1505,6 +1796,7 @@ const lineCount = (event: Event) => {
         :style="stageStyle"
         aria-hidden="true"
       >
+        <span ref="fontProbe" class="font-mono text-body">0</span>
         <div
           v-for="part in panesData"
           :key="part.part"
