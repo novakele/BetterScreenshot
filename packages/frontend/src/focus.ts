@@ -49,7 +49,7 @@ export type Options = {
    * Show only a slice of a JSON array in the response body: the array's path
    * and a 1-based from–to record range. Applies to the response only.
    */
-  records?: { path: string; from: number; to: number };
+  records?: { index: number; from: number; to: number };
 };
 export type Rendered = { pieces: Piece[]; choices: Choice[] };
 
@@ -541,7 +541,7 @@ export function render(
   let pieces =
     part === "response" && records
       ? eachPlain(
-          subsetRecords(body, records.path, records.from, records.to),
+          subsetRecords(body, records.index, records.from, records.to),
           (t) => applyParams(t, paramMode),
         )
       : applyParams(body, paramMode);

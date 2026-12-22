@@ -48,8 +48,10 @@ export type ArraySpan = {
   elements: { start: number; end: number }[];
 };
 
-/** A detected array, for the Array dropdown. */
-export type DetectedArray = { path: string; length: number };
+/** A detected array, for the Array dropdown. `index` is its document-order
+ * position among all arrays — a stable identity even when two arrays render to
+ * the same path (a key with a dot/bracket, or a duplicate key). */
+export type DetectedArray = { index: number; path: string; length: number };
 
 type Seg = { key: string } | { index: number };
 
@@ -176,8 +178,8 @@ export function detectArrays(body: string): DetectedArray[] {
   const text = body.trim();
   if (text === "" || !isJson(text)) return [];
   return scanArraySpans(text)
-    .filter((s) => s.length >= 1)
-    .map((s) => ({ path: s.path, length: s.length }))
+    .map((s, i) => ({ index: i, path: s.path, length: s.length }))
+    .filter((a) => a.length >= 1)
     .sort((a, b) => b.length - a.length); // stable: ties keep document order
 }
 
@@ -188,20 +190,20 @@ const marker = (n: number): string =>
   `… ${n.toLocaleString("en-US")} more record${n === 1 ? "" : "s"} …`;
 
 /**
- * Slice the array at `path` in `text` to the 1-based range `from..to`
- * (clamped to the array, reversed is swapped), collapsing the dropped runs
- * before and after into one grey marker each. Returns pieces: kept text is
- * verbatim substrings of `text`, so values are untouched; each marker carries
- * the original line count it stands for. The surrounding JSON is kept intact.
- * On a missing path or empty array the text is returned unchanged.
+ * Slice the array at document-order `index` in `text` to the 1-based range
+ * `from..to` (clamped to the array, reversed is swapped), collapsing the
+ * dropped runs before and after into one grey marker each. Returns pieces:
+ * kept text is verbatim substrings of `text`, so values are untouched; each
+ * marker carries the original line count it stands for. The surrounding JSON
+ * is kept intact. On a missing index or empty array the text is unchanged.
  */
 export function subsetRecords(
   text: string,
-  path: string,
+  index: number,
   from: number,
   to: number,
 ): Piece[] {
-  const span = scanArraySpans(text).find((s) => s.path === path);
+  const span = scanArraySpans(text)[index];
   if (!span || span.length === 0) return [{ text, marker: false }];
   const n = span.length;
   const els = span.elements;

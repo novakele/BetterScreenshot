@@ -107,7 +107,7 @@ type Stored = {
   prettyRequest?: boolean;
   prettyResponse?: boolean;
   /** Records subset of a JSON array in the response: chosen array and range. */
-  recordsArray?: string;
+  recordsIndex?: number;
   recordsFrom?: number;
   recordsTo?: number;
   /** Show the stored response size in bytes under the response pane title. */
@@ -154,24 +154,26 @@ const prettyRequest = ref(stored.prettyRequest ?? true);
 const prettyResponse = ref(stored.prettyResponse ?? true);
 // Records subset (response body only). Persisted like the display settings
 // above, but deliberately not part of a profile (v1).
-const recordsArray = ref(stored.recordsArray ?? "");
+const recordsIndex = ref<number | undefined>(stored.recordsIndex);
 const recordsFrom = ref(stored.recordsFrom ?? 1);
 const recordsTo = ref(stored.recordsTo ?? 20);
 /** Arrays in the response body, largest first; empty hides the section. */
 const detectedArrays = computed<DetectedArray[]>(() =>
   automate || !exchange.response ? [] : detectArrays(exchange.response.body),
 );
-/** The chosen array, or the largest when the stored path is gone. */
+/** The chosen array, or the largest when the stored one is gone. */
 const selectedArray = computed<DetectedArray | undefined>(
   () =>
-    detectedArrays.value.find((a) => a.path === recordsArray.value) ??
+    detectedArrays.value.find((a) => a.index === recordsIndex.value) ??
     detectedArrays.value[0],
 );
+/** Cap the range inputs at the chosen array's length. */
+const recordsMax = computed(() => selectedArray.value?.length ?? 1);
 const activeRecords = computed(() =>
   selectedArray.value === undefined
     ? undefined
     : {
-        path: selectedArray.value.path,
+        index: selectedArray.value.index,
         from: recordsFrom.value,
         to: recordsTo.value,
       },
@@ -602,7 +604,7 @@ watch(
     colours,
     prettyRequest,
     prettyResponse,
-    recordsArray,
+    recordsIndex,
     recordsFrom,
     recordsTo,
     showSize,
@@ -627,7 +629,7 @@ watch(
       colours: colours.value,
       prettyRequest: prettyRequest.value,
       prettyResponse: prettyResponse.value,
-      recordsArray: recordsArray.value,
+      recordsIndex: recordsIndex.value,
       recordsFrom: recordsFrom.value,
       recordsTo: recordsTo.value,
       showSize: showSize.value,
@@ -1482,14 +1484,14 @@ const lineCount = (event: Event) => {
             <label class="flex flex-col gap-1">
               Array
               <select
-                v-model="recordsArray"
+                v-model="recordsIndex"
                 class="px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
                 data-testid="records-array"
               >
                 <option
                   v-for="a in detectedArrays"
-                  :key="a.path"
-                  :value="a.path"
+                  :key="a.index"
+                  :value="a.index"
                 >
                   {{ a.path }} ({{ a.length }})
                 </option>
@@ -1504,21 +1506,21 @@ const lineCount = (event: Event) => {
                 <input
                   type="number"
                   min="1"
-                  max="1000000"
+                  :max="recordsMax"
                   class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
                   :value="recordsFrom"
                   data-testid="records-from"
-                  @change="recordsFrom = number($event, 1, 1000000)"
+                  @change="recordsFrom = number($event, 1, recordsMax)"
                 />
                 to
                 <input
                   type="number"
                   min="1"
-                  max="1000000"
+                  :max="recordsMax"
                   class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
                   :value="recordsTo"
                   data-testid="records-to"
-                  @change="recordsTo = number($event, 1, 1000000)"
+                  @change="recordsTo = number($event, 1, recordsMax)"
                 />
               </span>
             </div>
