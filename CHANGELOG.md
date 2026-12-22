@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- The profile dropdown is hidden until you have saved a profile, so a new user does not see an empty one.
+
 ## [0.1.5]
 
 - **Annotate**: turn on Annotate and drag on the preview to draw a rectangle over anything you want to put in evidence. Pick a colour and a line width, then **select a box to move it or drag its handles to resize it**, and remove the selected box with Delete. The boxes are painted onto the image, so Copy and Save include them. They are not saved and clear themselves when the image reflows (a layout, Parts or trim change), so a box never ends up on the wrong place.

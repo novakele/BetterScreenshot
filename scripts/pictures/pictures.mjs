@@ -100,6 +100,8 @@ const steps = {
   async window() {
     await p.setViewportSize({ width: 1280, height: 1320 });
     await openShot("/login?ReturnUrl"); await imageOpen(true); await p.waitForTimeout(800);
+    // Seed a profile so the dropdown (control 1) shows: it is hidden when there are none.
+    await t("profile-new").click(); await t("profile-name").fill("Report"); await t("profile-save").click(); await p.waitForTimeout(300);
     const marks = [["profile-select", 1], ["show", 2], ["layout", 3], ["match", 4],
       ["pretty-request", 5], ["pretty-response", ""], ["lines", 6], ["focus", 7], ["parts-button", 8],
       ["columns", 9], ["numbers", 10], ["colours", 11], ["shot", 12], ["shot-frame", 13],

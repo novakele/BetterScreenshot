@@ -928,18 +928,15 @@ const lineCount = (event: Event) => {
               Profiles
             </h2>
             <select
+              v-if="profiles.length > 0"
               class="px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
               :value="activeProfileId"
-              :disabled="naming !== undefined || profiles.length === 0"
+              :disabled="naming !== undefined"
               title="Apply a saved set of settings"
               data-testid="profile-select"
               @change="onSelect"
             >
-              <option value="">
-                {{
-                  profiles.length === 0 ? "No profiles yet" : "Apply a profile…"
-                }}
-              </option>
+              <option value="">Apply a profile…</option>
               <option v-for="p in profiles" :key="p.id" :value="p.id">
                 {{ p.name }}
               </option>
