@@ -114,7 +114,7 @@ A profile holds the window's settings only. What you hide or redact in **Parts**
 
 Turn **Annotate** on and pick a **tool**: **Box** draws a rectangle you drag around the part that makes the finding — a reflected payload, a telltale header, a token you left in on purpose — and **Text** drops a standalone label wherever you click.
 
-![Drawing a box on the preview, then moving and resizing it](docs/images/annotate.gif)
+![Boxing a value and captioning it, then dropping a standalone label with the Text tool](docs/images/annotate.gif)
 
 - Pick a **colour** and a **line width** before you draw.
 - **Box**: drag to draw a rectangle. **Click** a box to select it, then **drag it to move** or **drag a handle to resize** it.

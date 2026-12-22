@@ -167,26 +167,33 @@ const steps = {
     await savePreview(out("example-light.png")); await t("shot-dark").click(); await imageOpen(false); await close();
   },
 
-  /** annotate.gif: draw a box, move it, resize it. */
+  /** annotate.gif: box a value and caption it, then drop a standalone label. */
   async annotate() {
     await openShot("/login?ReturnUrl"); await press("annotate", true); await p.waitForTimeout(300);
     await toPreview(); await p.waitForTimeout(400);
     const b = await t("shot-preview").boundingBox();
+    const at = (fx, fy) => [b.x + b.width * fx, b.y + b.height * fy];
     const slow = async (x0, y0, x1, y1, grab = 300) => {
       await p.mouse.move(x0, y0); await p.waitForTimeout(grab); await p.mouse.down();
       for (let i = 1; i <= 10; i++) { await p.mouse.move(x0 + (x1 - x0) * i / 10, y0 + (y1 - y0) * i / 10); await p.waitForTimeout(45); }
       await p.mouse.up(); await p.waitForTimeout(900);
     };
+    const drop = async (x, y) => { await p.mouse.move(x, y); await p.waitForTimeout(250); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(700); };
+    const type = async (s) => { await t("ann-label").fill(s); await p.evaluate(() => document.activeElement?.blur()); await p.waitForTimeout(300); };
     const r = recorder(p, out("annotate.gif")); await r.start();
-    await r.caption("Turn on Annotate and drag to box your evidence"); await p.waitForTimeout(700);
-    const x1 = b.x + b.width * 0.08, y1 = b.y + b.height * 0.44, x2 = b.x + b.width * 0.64, y2 = b.y + b.height * 0.56;
+    await r.caption("Turn on Annotate and, with the Box tool, drag to box your evidence"); await p.waitForTimeout(700);
+    const [x1, y1] = at(0.08, 0.44), [x2, y2] = at(0.64, 0.56);
     await slow(x1, y1, x2, y2);
-    await r.caption("Drag the box to move it");
-    const dx = b.width * 0.12, dy = b.height * 0.1;
-    await slow((x1 + x2) / 2, (y1 + y2) / 2, (x1 + x2) / 2 + dx, (y1 + y2) / 2 + dy);
-    await r.caption("Drag a handle to resize it");
-    await slow(x2 + dx, y2 + dy, x2 + dx + b.width * 0.1, y2 + dy + b.height * 0.08);
-    await r.caption("Boxes are part of the image — Copy and Save include them"); await p.waitForTimeout(1800);
+    await r.caption("Caption the box in the Label field — what it marks");
+    await type("Reflected payload"); await toPreview(); await p.waitForTimeout(1900);
+    await scrollTop(); await p.waitForTimeout(300);
+    await r.caption("Switch to the Text tool and click to drop a standalone label");
+    await t("annotate-tool-text").click(); await p.waitForTimeout(300);
+    const [lx, ly] = at(0.3, 0.76); await drop(lx, ly);
+    await type("No auth required"); await toPreview(); await p.waitForTimeout(1600);
+    await r.caption("Drag it anywhere; Copy and Save bake it all into the image");
+    await slow(lx, ly, ...at(0.56, 0.82));
+    await p.waitForTimeout(1600);
     await r.caption(""); await p.waitForTimeout(300);
     await r.stop({ width: 820, crop: await dialogCrop() }); await scrollTop(); await close();
   },
