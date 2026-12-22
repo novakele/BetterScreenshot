@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.7]
+
+- **Automate results**: screenshot an Automate run's results list — payloads, status, length and round-trip time — as the same report-ready image. Open it from the command palette (**Screenshot Automate results**) or the BetterScreenshot right-click menu. Pick the session and attack, show a **range of rows** to frame what matters (a few failures and the one that worked), **truncate** long payloads, turn **columns** on or off, and add a **summary** footer with the whole-run total and status breakdown. Theme, Frame, Colours, Annotate, Copy and Save work just as they do for a request, and status codes are coloured like Caido's editor.
+
 ## [0.1.6]
 
 - The profile dropdown is hidden until you have saved a profile, so a new user does not see an empty one.

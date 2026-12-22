@@ -12,8 +12,25 @@ const port = Number(process.env.PORT ?? 9081);
 const response = (status, headers, body = "") =>
   [`HTTP/1.1 ${status}`, ...headers, `Content-Length: ${Buffer.byteLength(body)}`].join("\r\n") + "\r\n\r\n" + body;
 
-function answer(path) {
+// The one password a spray "finds". Keep in step with the list in prepare.mjs.
+const SPRAY_HIT = "Georgia#2019";
+
+function answer(path, body = "") {
   const url = new URL(path, "http://shop.test");
+  // A password-spray target: 200 for the one correct password, 401 otherwise.
+  if (url.pathname === "/account/login") {
+    const pass = new URLSearchParams(body).get("pass") ?? "";
+    if (pass === SPRAY_HIT)
+      return response("200 OK", [
+        "Server: nginx/1.25", "Content-Type: text/html; charset=utf-8",
+        "Set-Cookie: session=eyJ1Ijoid2lsc29uIn0-demo; path=/; HttpOnly",
+        "Cache-Control: no-store",
+      ], `<!DOCTYPE html>\n<title>Dashboard</title>\n<h1>Welcome back, d.obrien</h1>\n<p>You have 3 pending approvals.</p>\n`);
+    return response("401 Unauthorized", [
+      "Server: nginx/1.25", "Content-Type: text/html; charset=utf-8",
+      "WWW-Authenticate: FormsAuth", "Cache-Control: no-store",
+    ], `<!DOCTYPE html>\n<title>Sign in</title>\n<p class="error">Invalid username or password.</p>\n`);
+  }
   if (url.pathname === "/search") {
     const q = url.searchParams.get("q") ?? "";
     const body = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <title>Search - Shop</title>\n  <link rel="stylesheet" href="/static/site.css">\n</head>\n<body>\n  <!-- results -->\n  <form action="/search" method="get">\n    <input type="search" name="q" value="">\n  </form>\n  <h1>No results for ${q}</h1>\n  <p class="hint">Check the spelling, or try another word.</p>\n</body>\n</html>\n`;
@@ -44,7 +61,8 @@ net.createServer((socket) => {
     const head = data.subarray(0, end).toString();
     const length = Number(/content-length: *(\d+)/i.exec(head)?.[1] ?? 0);
     if (data.length - end - 4 < length) return;
-    socket.end(answer(head.split(" ")[1]));
+    const body = data.subarray(end + 4, end + 4 + length).toString();
+    socket.end(answer(head.split(" ")[1], body));
   });
   socket.on("error", () => {});
 }).listen(port, host, () => console.log(`Test server on http://${host}:${port}`));

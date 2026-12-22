@@ -27,14 +27,16 @@ The build writes `dist/plugin_package.zip`.
 |---|---|
 | `packages/shared/src/http.ts` | Splits a message into head and body, decodes UTF-8 (`\xNN` for bad bytes), decompresses gzip/deflate, replaces binary bodies by a note |
 | `packages/backend/src/index.ts` | `getExchange(id)`: reads a stored request and response with `sdk.requests.get` |
-| `packages/frontend/src/commands.ts` | The command, the command palette entry and the three right-click menus |
+| `packages/frontend/src/commands.ts` | The two commands (a request/response screenshot and an Automate-results screenshot), their command-palette entries and the right-click menus |
+| `packages/frontend/src/automate.ts` | Reads an Automate run through `sdk.graphql`: its sessions and entries, the row count, and a range of result rows mapped to `AutomateRow` |
+| `packages/frontend/src/automateTable.ts` | Pure table model: the columns, content-width sizing, `[+N chars]` truncation, status colours and the summary line |
 | `packages/frontend/src/load.ts` | Turns the right-click context into an `Exchange`, with notes for the user |
 | `packages/frontend/src/focus.ts` | `render()`: what Focus, Parts and Trim hide, as pieces with grey markers. Pieces carry the line breaks of the original they stand for, so `toRows()` can number lines as in the original |
 | `packages/frontend/src/pretty.ts` | Pretty: reformats JSON (GraphQL query included), HTML and XML by changing white space only. Never parse and re-print values: big numbers and escapes must stay as sent |
 | `packages/frontend/src/highlight.ts` | Colours: gives each piece a role, drawn with Caido's `--color-syntax-<role>` |
 | `packages/frontend/src/components/ShotWindow.vue` | The window: settings panel on the left (Show, Bodies, Hide and redact, Image; Parts opens over it), preview on the right, Copy and Save at the bottom. Settings in `sdk.storage`, hidden panes |
 | `packages/frontend/src/components/Switch.vue` | The one switch style used for every choice: buttons in a row, one chosen |
-| `packages/frontend/src/screenshot.ts` | Measures the text of the hidden panes and draws the PNG. Copied from Tagvertor |
+| `packages/frontend/src/screenshot.ts` | Measures the text of the hidden panes and draws the PNG. Copied from Tagvertor. `tableSnapshot()` lays an Automate table out as the same generic snapshot `draw()` paints |
 | `caido.config.ts` | Plugin ID, version, author, bundling |
 
 The backend and frontend import the **built** `packages/shared/dist`. Run `pnpm build:shared` after changing shared code.
@@ -54,6 +56,14 @@ The window renders the panes as real HTML in a hidden box teleported to `<body>`
 - Line numbers: any piece that hides or adds line breaks must say how many original breaks it stands for (`lines`), or the numbers after it are wrong. `Builder.skip()` and `Builder.added()` exist for that.
 - Annotations: rectangles the user drags on the preview, in image (CSS) pixels from the top-left, painted last in `draw()` so they are baked into the PNG. Their colour is a Caido token name resolved per scheme by `colourToken()`, not a literal. `ShotWindow.vue` clears them when the image reflows, since the pixels would no longer line up; they are transient (not in `sdk.storage`, not in a profile).
 - Move and resize: one `pointerdown` on the `<img>` picks the gesture by hit-test — a handle of the selected box resizes, a box under the pointer selects and moves, empty space draws a new box. The box being edited is lifted out of `annotations` into `draft` (so `draw()` stops baking it and there is no double image) and dropped back on pointer-up; a cancelled edit (pointercancel, Annotate off, Parts) puts it back untouched, a reflow drops everything. The eight handles and the draft are positioned in **percent** of the image, so they track a shrunk preview without reading the DOM; only pointer input is mapped through `getBoundingClientRect`. The geometry is pure and tested in `test/annotate.test.ts` (`boxAt`, `handleAt`, `resizeBox`, `moveBox` in `screenshot.ts`). Delete/Backspace removes the selected box (ignored while a field has focus). The clear watch leaves out `scheme` and `colours` on purpose: they only repaint, so a box keeps its place and its token follows the scheme. That holds only while both schemes and colour-on/off keep the same text metrics (monospace, colour-only syntax roles) — re-check after a Caido upgrade, with both schemes.
+
+## Automate results
+
+- `automate.ts` fetches a row range with `sdk.graphql.automateEntryRequestsByOffset`, ordered by `POSITION` so the rows match Caido's grid. `automateTable.ts` builds a column model as wide as its values, and `tableSnapshot()` turns it into the generic snapshot `draw()` paints — so frame, theme, colours and annotate come for free (`Run` gained a concrete `color` for status codes).
+- The window opens in Automate mode from `ShotWindow.vue` with `automate: true` and an empty exchange it never reads (`rendered` returns `[]` then). The request/response controls are hidden; Session/Attack, Rows range, Truncate, Columns and Summary take their place.
+- A payload's `raw` is a `Blob`, but the host SDK hands it over already decoded, so it is used as text. `truncate()` still turns control characters into spaces and slices by code point.
+- There is no Automate right-click menu type, so the command palette and the request menus (`RequestRow`/`Request`/`Response`) are the entry points. Verify on a VM whether the entry also fires on Automate's own rows.
+- The summary breakdown is of the shown rows; the footer says "showing N" whenever fewer rows are drawn than the run holds, so the numbers never look wrong.
 
 ## Caido behaviour to know
 

@@ -53,6 +53,13 @@ async function openShot(name, rec = false) {
   if (rec) await click(p, take); else await take.click();
   await p.waitForTimeout(1800);
 }
+/** Open the Automate results window from a History row's BetterScreenshot menu. */
+async function openAutomate() {
+  await go("/http-history"); await p.waitForTimeout(800);
+  await row("/account/login").click({ button: "right" }); await p.waitForTimeout(500);
+  for (const item of ["Plugins", "BetterScreenshot"]) { await p.getByRole("menuitem", { name: item }).first().hover(); await p.waitForTimeout(300); }
+  await p.getByRole("menuitem", { name: "Screenshot Automate results" }).first().click(); await p.waitForTimeout(2200);
+}
 /** Save the preview image itself, as Save would. */
 async function savePreview(file) {
   const src = await t("shot-preview").getAttribute("src");
@@ -184,6 +191,17 @@ const steps = {
     await r.stop({ width: 820, crop: await dialogCrop() }); await scrollTop(); await close();
   },
 
+  /** automate.png: a password spray, framed on the one row that worked. */
+  async automate() {
+    await openAutomate();
+    await t("automate-from").fill("18"); await t("automate-from").press("Enter"); await p.waitForTimeout(300);
+    await t("automate-to").fill("23"); await t("automate-to").press("Enter"); await p.waitForTimeout(700);
+    await imageOpen(true);
+    for (const id of ["colours", "shot-frame"]) await press(id, true);
+    await t("shot-dark").click(); await imageOpen(false); await p.waitForTimeout(600);
+    await savePreview(out("automate.png")); await close();
+  },
+
   /** profiles.png: the Profiles control with two saved presets. */
   async profiles() {
     await openShot("/api/orders/1042"); await imageOpen(false); await p.waitForTimeout(300);
@@ -205,7 +223,7 @@ try {
   for (const [name, step] of Object.entries(steps)) {
     if (wanted.length && !wanted.includes(name)) continue;
     console.log(`- ${name}`);
-    await defaults();
+    if (name !== "automate") await defaults();
     await step();
   }
 } finally {

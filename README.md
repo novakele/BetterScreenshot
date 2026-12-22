@@ -75,6 +75,27 @@ Caido remembers your choices for the next screenshots, except Dark and Light, wh
 
 Everything happens inside Caido. BetterScreenshot sends nothing anywhere and loads nothing from the internet.
 
+## Automate: screenshot a results table
+
+A single request is not the only thing worth a picture. When you run **Automate**, the results list — every payload, its status, length and round-trip time — is often the finding. BetterScreenshot turns that list into the same report-ready image.
+
+![An Automate password spray: rows 18 to 23, the one 200 among the 401s, with a summary of the whole run](docs/images/automate.png)
+
+Open it in either of two ways:
+
+- From the **command palette** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): run **Screenshot Automate results**.
+- Right-click any request and choose **Plugins** → **BetterScreenshot** → **Screenshot Automate results**. (Automate's own rows have no plugin menu, so the entry lives on the request menus; it opens the same window wherever you start it.)
+
+The window picks your most recent run. Its controls replace the request/response ones:
+
+- **Session** and **Attack** choose which run and which of its attacks to show.
+- **Rows** is a range — *from* one position *to* another — so you can frame what matters. In a password spray you might show a few failures and the one that worked, as above.
+- **Truncate to N chars** shortens long payloads; the cut is marked `[+N chars]`.
+- **Columns** turns ID, each payload, Status, Length and Roundtrip on or off. Each column is only as wide as its widest value.
+- **Summary** adds the footer: the whole run's total, how many rows are shown, and the status breakdown of those rows.
+
+**Theme**, **Frame**, **Colours**, **Annotate**, **Copy** and **Save** work exactly as they do for a request. Status codes are coloured like Caido's own: green for 2xx, amber for 4xx, red for 5xx and errors.
+
 ## Profiles: save your settings
 
 A profile is a named set of the window's settings — Show, Bodies, Focus, Image and the rest. Set the window up the way a report wants it, then save it and bring it back in one click.
