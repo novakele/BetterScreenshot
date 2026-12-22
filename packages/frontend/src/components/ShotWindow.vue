@@ -21,9 +21,16 @@ import {
   type SessionRef,
 } from "@/automate";
 import {
+  type AutomateSettings,
+  coerceAutomateProfiles,
+  parseAutomateProfileFile,
+  serializeAutomateProfiles,
+} from "@/automateProfiles";
+import {
   type AutomateRow,
   buildTable,
   columnsFor,
+  decodePayload,
   summaryLine,
   tallyStatuses,
   type Visible,
@@ -40,12 +47,9 @@ import {
 import { highlight } from "@/highlight";
 import {
   coerceProfiles,
-  newId,
   parseProfileFile,
-  type Profile,
   type ProfileSettings,
   serializeProfiles,
-  uniqueName,
 } from "@/profiles";
 import {
   boxAt,
@@ -68,6 +72,7 @@ import {
   tableSnapshot,
 } from "@/screenshot";
 import type { FrontendSDK } from "@/types";
+import { useProfiles } from "@/useProfiles";
 
 const {
   sdk,
@@ -110,6 +115,8 @@ type Stored = {
   /** Saved presets of the settings above; read defensively. */
   profiles?: unknown;
   activeProfileId?: string;
+  /** Saved presets of the Automate display style; read defensively. */
+  automateProfiles?: unknown;
 };
 const stored = (sdk.storage.get() ?? {}) as Stored;
 
@@ -146,60 +153,6 @@ const imageOpen = ref(stored.imageOpen ?? false);
 // Always starts like Caido, so a choice made for one report is not kept.
 const scheme = ref<Scheme>(caidoScheme());
 const choosing = ref(false);
-const profiles = ref<Profile[]>(coerceProfiles(stored.profiles));
-// Reuse the profile the user last selected only if it still exists; otherwise
-// start with none selected so the dropdown shows the placeholder and the first
-// profile stays pickable (a native select can't re-fire change on the option it
-// already shows).
-const restoredId = stored.activeProfileId ?? "";
-const activeProfileId = ref(
-  profiles.value.some((p) => p.id === restoredId) ? restoredId : "",
-);
-
-watch(
-  [
-    show,
-    layout,
-    match,
-    focused,
-    choices,
-    columns,
-    trim,
-    lines,
-    numbers,
-    colours,
-    prettyRequest,
-    prettyResponse,
-    showSize,
-    showTime,
-    frame,
-    imageOpen,
-    profiles,
-    activeProfileId,
-  ],
-  () =>
-    sdk.storage.set({
-      show: show.value,
-      layout: layout.value,
-      match: match.value,
-      focus: focused.value,
-      choices: { ...choices.value },
-      columns: columns.value,
-      trim: trim.value,
-      lines: lines.value,
-      numbers: numbers.value,
-      colours: colours.value,
-      prettyRequest: prettyRequest.value,
-      prettyResponse: prettyResponse.value,
-      showSize: showSize.value,
-      showTime: showTime.value,
-      frame: frame.value,
-      imageOpen: imageOpen.value,
-      profiles: profiles.value,
-      activeProfileId: activeProfileId.value,
-    } satisfies Stored),
-);
-
 const currentSettings = (): ProfileSettings => ({
   show: show.value,
   layout: layout.value,
@@ -216,14 +169,7 @@ const currentSettings = (): ProfileSettings => ({
   showTime: showTime.value,
   frame: frame.value,
 });
-const applyProfile = (id: string) => {
-  const profile = profiles.value.find((p) => p.id === id);
-  if (!profile) {
-    // The placeholder ("") or a stale id: nothing to apply, just deselect.
-    activeProfileId.value = "";
-    return;
-  }
-  const s = profile.settings;
+const applySettings = (s: ProfileSettings) => {
   show.value = s.show;
   layout.value = s.layout;
   match.value = s.match;
@@ -238,133 +184,34 @@ const applyProfile = (id: string) => {
   showSize.value = s.showSize;
   showTime.value = s.showTime;
   frame.value = s.frame;
-  activeProfileId.value = id;
 };
-const onSelect = (event: Event) => {
-  applyProfile((event.target as HTMLSelectElement).value);
-};
-const activeProfile = computed(() =>
-  profiles.value.find((p) => p.id === activeProfileId.value),
-);
-// The selected profile stays selected while the user tweaks; `modified` reports
-// when the shown settings have diverged from it, so the dropdown never lies and
-// Update can save them back into the profile.
-const modified = computed(() => {
-  const saved = activeProfile.value?.settings;
-  if (!saved) return false;
-  const now = currentSettings();
-  return (Object.keys(now) as (keyof ProfileSettings)[]).some(
-    (k) => now[k] !== saved[k],
-  );
+const {
+  profiles,
+  activeProfileId,
+  naming,
+  draftName,
+  modified,
+  onSelect,
+  startNew,
+  startRename,
+  saveName,
+  updateProfile,
+  removeProfile,
+  exportProfiles,
+  importProfiles,
+  onImport,
+} = useProfiles<ProfileSettings>({
+  sdk,
+  storedProfiles: stored.profiles,
+  storedActiveId: stored.activeProfileId,
+  coerceList: coerceProfiles,
+  parseFile: parseProfileFile,
+  serialize: serializeProfiles,
+  fileName: "betterscreenshot-profiles.json",
+  importRef: "importFile",
+  capture: currentSettings,
+  apply: applySettings,
 });
-const updateProfile = () => {
-  const id = activeProfileId.value;
-  profiles.value = profiles.value.map((p) =>
-    p.id === id ? { ...p, settings: currentSettings() } : p,
-  );
-};
-
-const naming = ref<"new" | "rename">();
-const draftName = ref("");
-const startNew = () => {
-  draftName.value = "";
-  naming.value = "new";
-};
-const startRename = () => {
-  draftName.value =
-    profiles.value.find((p) => p.id === activeProfileId.value)?.name ?? "";
-  naming.value = "rename";
-};
-const saveName = () => {
-  const typed = draftName.value;
-  if (naming.value === "new") {
-    const id = newId();
-    profiles.value = [
-      ...profiles.value,
-      {
-        id,
-        name: uniqueName(typed, profiles.value),
-        settings: currentSettings(),
-      },
-    ];
-    activeProfileId.value = id;
-  } else if (naming.value === "rename") {
-    const id = activeProfileId.value;
-    profiles.value = profiles.value.map((p) =>
-      p.id === id
-        ? {
-            ...p,
-            name: uniqueName(
-              typed,
-              profiles.value.filter((o) => o.id !== id),
-            ),
-          }
-        : p,
-    );
-  }
-  naming.value = undefined;
-};
-const removeProfile = () => {
-  profiles.value = profiles.value.filter((p) => p.id !== activeProfileId.value);
-  activeProfileId.value = "";
-};
-const exportProfiles = () => {
-  if (profiles.value.length === 0) return;
-  const link = document.createElement("a");
-  link.href = `data:application/json;charset=utf-8,${encodeURIComponent(
-    serializeProfiles(profiles.value),
-  )}`;
-  link.download = "betterscreenshot-profiles.json";
-  document.body.append(link);
-  link.click();
-  link.remove();
-};
-const importFile = useTemplateRef<HTMLInputElement>("importFile");
-const importProfiles = () => {
-  importFile.value?.click();
-};
-// Caps at the import trust boundary: a profiles file holds only display settings,
-// so a large one is either a mistake or hostile. Without them a crafted file would
-// bloat sdk.storage and reload on every open.
-const MAX_IMPORT_BYTES = 1_000_000;
-const MAX_PROFILES = 200;
-const onImport = async (event: Event) => {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = "";
-  if (!file) return;
-  if (file.size > MAX_IMPORT_BYTES) {
-    sdk.window.showToast("That file is too large to be a profiles file.", {
-      variant: "error",
-    });
-    return;
-  }
-  try {
-    const incoming = parseProfileFile(await file.text());
-    if (profiles.value.length + incoming.length > MAX_PROFILES) {
-      sdk.window.showToast(`Too many profiles (${MAX_PROFILES} at most).`, {
-        variant: "error",
-      });
-      return;
-    }
-    let merged = profiles.value;
-    for (const p of incoming)
-      merged = [
-        ...merged,
-        { id: newId(), name: uniqueName(p.name, merged), settings: p.settings },
-      ];
-    profiles.value = merged;
-    sdk.window.showToast(
-      `Imported ${incoming.length} profile${incoming.length === 1 ? "" : "s"}`,
-      { variant: "success", duration: 1500 },
-    );
-  } catch {
-    sdk.window.showToast(
-      "Could not import the file. Is it a BetterScreenshot profiles file?",
-      { variant: "error" },
-    );
-  }
-};
 
 const SHOWS = computed(() => [
   { id: "both" as const, label: "Both", disabled: !exchange.response },
@@ -607,6 +454,9 @@ const rangeFrom = ref(1);
 const rangeTo = ref(20);
 const truncateAt = ref(40);
 const showSummary = ref(true);
+// A payload's raw value is as sent, so one in the URL arrives percent-encoded;
+// decode it for display by default. Off shows it exactly as Caido sent it.
+const decode = ref(true);
 const colVisible = ref<Visible>({
   id: true,
   status: true,
@@ -615,6 +465,124 @@ const colVisible = ref<Visible>({
   payloadsOff: [],
 });
 const loadingRows = ref(false);
+
+// Automate profiles store the display style only (truncation, summary, decode,
+// columns, colours, scheme, frame) — never the per-run session/attack/range.
+const captureAutomate = (): AutomateSettings => ({
+  truncateAt: truncateAt.value,
+  showSummary: showSummary.value,
+  decode: decode.value,
+  colVisible: colVisible.value,
+  colours: colours.value,
+  scheme: scheme.value,
+  frame: frame.value,
+});
+const applyAutomate = (s: AutomateSettings) => {
+  truncateAt.value = s.truncateAt;
+  showSummary.value = s.showSummary;
+  decode.value = s.decode;
+  colVisible.value = s.colVisible;
+  colours.value = s.colours;
+  scheme.value = s.scheme;
+  frame.value = s.frame;
+};
+const {
+  profiles: autoProfiles,
+  activeProfileId: autoActiveProfileId,
+  naming: autoNaming,
+  draftName: autoDraftName,
+  modified: autoModified,
+  onSelect: autoOnSelect,
+  startNew: autoStartNew,
+  startRename: autoStartRename,
+  saveName: autoSaveName,
+  updateProfile: autoUpdateProfile,
+  removeProfile: autoRemoveProfile,
+  exportProfiles: autoExportProfiles,
+  importProfiles: autoImportProfiles,
+  onImport: autoOnImport,
+} = useProfiles<AutomateSettings>({
+  sdk,
+  storedProfiles: stored.automateProfiles,
+  // The Automate display settings are not persisted live, so a restored
+  // selection would not match them. Start deselected; the saved list persists.
+  storedActiveId: undefined,
+  coerceList: coerceAutomateProfiles,
+  parseFile: parseAutomateProfileFile,
+  serialize: serializeAutomateProfiles,
+  fileName: "betterscreenshot-automate-profiles.json",
+  importRef: "importFile",
+  capture: captureAutomate,
+  apply: applyAutomate,
+});
+
+// This window is fixed in one mode (`automate` is a constant prop), so the
+// Profiles panel binds to whichever set is live. Same hidden file input, so
+// both composables' useTemplateRef("importFile") resolve to it; only the live
+// one's handler is wired, and only its buttons render.
+const pProfiles = automate ? autoProfiles : profiles;
+const pActiveProfileId = automate ? autoActiveProfileId : activeProfileId;
+const pNaming = automate ? autoNaming : naming;
+const pDraftName = automate ? autoDraftName : draftName;
+const pModified = automate ? autoModified : modified;
+const pOnSelect = automate ? autoOnSelect : onSelect;
+const pStartNew = automate ? autoStartNew : startNew;
+const pStartRename = automate ? autoStartRename : startRename;
+const pSaveName = automate ? autoSaveName : saveName;
+const pUpdateProfile = automate ? autoUpdateProfile : updateProfile;
+const pRemoveProfile = automate ? autoRemoveProfile : removeProfile;
+const pExportProfiles = automate ? autoExportProfiles : exportProfiles;
+const pImportProfiles = automate ? autoImportProfiles : importProfiles;
+const pOnImport = automate ? autoOnImport : onImport;
+
+// One writer for the whole stored blob (both profile kinds included), so no
+// key is clobbered. The Automate display settings themselves are not persisted
+// live — they are reset on open and only kept inside a profile.
+watch(
+  [
+    show,
+    layout,
+    match,
+    focused,
+    choices,
+    columns,
+    trim,
+    lines,
+    numbers,
+    colours,
+    prettyRequest,
+    prettyResponse,
+    showSize,
+    showTime,
+    frame,
+    imageOpen,
+    profiles,
+    activeProfileId,
+    autoProfiles,
+  ],
+  () =>
+    sdk.storage.set({
+      show: show.value,
+      layout: layout.value,
+      match: match.value,
+      focus: focused.value,
+      choices: { ...choices.value },
+      columns: columns.value,
+      trim: trim.value,
+      lines: lines.value,
+      numbers: numbers.value,
+      colours: colours.value,
+      prettyRequest: prettyRequest.value,
+      prettyResponse: prettyResponse.value,
+      showSize: showSize.value,
+      showTime: showTime.value,
+      frame: frame.value,
+      imageOpen: imageOpen.value,
+      profiles: profiles.value,
+      activeProfileId: activeProfileId.value,
+      automateProfiles: autoProfiles.value,
+    } satisfies Stored),
+);
 
 const entries = computed(
   () => sessions.value.find((s) => s.id === sessionId.value)?.entries ?? [],
@@ -681,8 +649,16 @@ const redraw = async () => {
     try {
       const cs = getComputedStyle(probe);
       const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      // Status counts and the shown/total tally come from the raw rows; only
+      // the displayed payload text is decoded (before truncate sanitises it).
+      const data = decode.value
+        ? rows.value.map((r) => ({
+            ...r,
+            payloads: r.payloads.map(decodePayload),
+          }))
+        : rows.value;
       const model = buildTable(
-        rows.value,
+        data,
         columnsFor(payloads.value, colVisible.value),
         {
           truncateAt: truncateAt.value,
@@ -759,6 +735,7 @@ watch(
     annotations,
     truncateAt,
     showSummary,
+    decode,
     colVisible,
   ],
   redraw,
@@ -795,6 +772,7 @@ watch(
     rows,
     truncateAt,
     showSummary,
+    decode,
     colVisible,
   ],
   () => {
@@ -1096,45 +1074,45 @@ const lineCount = (event: Event) => {
         data-testid="settings"
       >
         <template v-if="!choosing">
-          <section v-if="!automate" class="flex flex-col gap-2">
+          <section class="flex flex-col gap-2">
             <h2 class="text-caption font-bold uppercase text-fg-muted">
               Profiles
             </h2>
             <select
-              v-if="profiles.length > 0"
+              v-if="pProfiles.length > 0"
               class="px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
-              :value="activeProfileId"
-              :disabled="naming !== undefined"
+              :value="pActiveProfileId"
+              :disabled="pNaming !== undefined"
               title="Apply a saved set of settings"
               data-testid="profile-select"
-              @change="onSelect"
+              @change="pOnSelect"
             >
               <option value="">Apply a profile…</option>
-              <option v-for="p in profiles" :key="p.id" :value="p.id">
+              <option v-for="p in pProfiles" :key="p.id" :value="p.id">
                 {{ p.name }}
               </option>
             </select>
             <span
-              v-if="modified && naming === undefined"
+              v-if="pModified && pNaming === undefined"
               class="text-caption text-fg-muted"
               data-testid="profile-modified"
               >Unsaved changes — Update to save them.</span
             >
-            <div v-if="naming !== undefined" class="flex items-center gap-2">
+            <div v-if="pNaming !== undefined" class="flex items-center gap-2">
               <input
-                v-model="draftName"
+                v-model="pDraftName"
                 type="text"
                 placeholder="Profile name"
                 class="flex-1 min-w-0 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
                 title="A name for this profile"
                 data-testid="profile-name"
-                @keyup.enter="saveName"
+                @keyup.enter="pSaveName"
               />
               <Button
                 label="Save"
                 size="small"
                 data-testid="profile-save"
-                @click="saveName"
+                @click="pSaveName"
               />
               <Button
                 label="Cancel"
@@ -1142,7 +1120,7 @@ const lineCount = (event: Event) => {
                 severity="secondary"
                 outlined
                 data-testid="profile-cancel"
-                @click="naming = undefined"
+                @click="pNaming = undefined"
               />
             </div>
             <div v-else class="flex flex-wrap gap-2">
@@ -1153,37 +1131,37 @@ const lineCount = (event: Event) => {
                 outlined
                 title="Save the current settings as a new profile"
                 data-testid="profile-new"
-                @click="startNew"
+                @click="pStartNew"
               />
               <Button
                 label="Update"
                 size="small"
                 severity="secondary"
                 outlined
-                :disabled="!modified"
+                :disabled="!pModified"
                 title="Save the current settings into the selected profile"
                 data-testid="profile-update"
-                @click="updateProfile"
+                @click="pUpdateProfile"
               />
               <Button
                 label="Rename"
                 size="small"
                 severity="secondary"
                 outlined
-                :disabled="!activeProfileId"
+                :disabled="!pActiveProfileId"
                 title="Rename the selected profile"
                 data-testid="profile-rename"
-                @click="startRename"
+                @click="pStartRename"
               />
               <Button
                 label="Delete"
                 size="small"
                 severity="secondary"
                 outlined
-                :disabled="!activeProfileId"
+                :disabled="!pActiveProfileId"
                 title="Delete the selected profile"
                 data-testid="profile-delete"
-                @click="removeProfile"
+                @click="pRemoveProfile"
               />
             </div>
             <div class="flex flex-wrap gap-2">
@@ -1195,7 +1173,7 @@ const lineCount = (event: Event) => {
                 outlined
                 title="Add profiles from a file"
                 data-testid="profile-import"
-                @click="importProfiles"
+                @click="pImportProfiles"
               />
               <Button
                 label="Export"
@@ -1203,10 +1181,10 @@ const lineCount = (event: Event) => {
                 size="small"
                 severity="secondary"
                 outlined
-                :disabled="profiles.length === 0"
+                :disabled="pProfiles.length === 0"
                 title="Save all profiles to a file"
                 data-testid="profile-export"
-                @click="exportProfiles"
+                @click="pExportProfiles"
               />
               <input
                 ref="importFile"
@@ -1214,7 +1192,7 @@ const lineCount = (event: Event) => {
                 accept="application/json,.json"
                 class="hidden"
                 data-testid="profile-import-file"
-                @change="onImport"
+                @change="pOnImport"
               />
             </div>
           </section>
@@ -1300,6 +1278,18 @@ const lineCount = (event: Event) => {
                 label="Summary"
                 :options="ON_OFF"
                 testid="automate-summary"
+              />
+            </div>
+            <div
+              class="flex items-center justify-between gap-2"
+              title="Decode: show percent-encoded payloads (e.g. %2f) as the characters they stand for"
+            >
+              Decode payloads
+              <Switch
+                v-model="decode"
+                label="Decode payloads"
+                :options="ON_OFF"
+                testid="automate-decode"
               />
             </div>
             <div class="flex flex-col gap-1">

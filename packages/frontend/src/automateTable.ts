@@ -67,6 +67,19 @@ export function statusToken(status?: number): string | undefined {
 }
 
 /**
+ * A payload's `raw` is the value as sent, so one placed in the URL arrives
+ * percent-encoded (`%2fadmin`). Decode it for display; leave anything that is
+ * not valid percent-encoding (a lone `%`, e.g. `100%`) exactly as it was.
+ */
+export function decodePayload(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+/**
  * Cut `text` to `n` characters, marking the remainder; n <= 0 means no cut.
  * Control characters (newlines, tabs) are turned into spaces first: a cell is
  * one monospace line, so a stray line break would misalign every column after

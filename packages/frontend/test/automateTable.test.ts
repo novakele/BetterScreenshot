@@ -4,6 +4,7 @@ import {
   type AutomateRow,
   buildTable,
   columnsFor,
+  decodePayload,
   headerOf,
   statusToken,
   summaryLine,
@@ -11,6 +12,20 @@ import {
   truncate,
   type Visible,
 } from "../src/automateTable";
+
+describe("decodePayload", () => {
+  it("decodes percent-encoding", () => {
+    expect(decodePayload("%2fadmin")).toBe("/admin");
+    expect(decodePayload("a%20b")).toBe("a b");
+  });
+  it("leaves invalid percent-encoding unchanged", () => {
+    expect(decodePayload("100%")).toBe("100%");
+    expect(decodePayload("%zz")).toBe("%zz");
+  });
+  it("leaves a value with no percent unchanged", () => {
+    expect(decodePayload("admin")).toBe("admin");
+  });
+});
 
 const ALL: Visible = { id: true, status: true, length: true, roundtrip: true };
 
