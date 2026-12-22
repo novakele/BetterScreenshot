@@ -5,6 +5,8 @@ import {
   handleAt,
   handleCursor,
   handlePoint,
+  hitBox,
+  labelBox,
   moveBox,
   resizeBox,
 } from "../src/screenshot";
@@ -129,6 +131,37 @@ describe("moveBox", () => {
   });
   it("pins a box larger than the image to the top-left (no crash)", () => {
     expect(moveBox(box, 5, 5, 50, 30)).toMatchObject({ x: 0, y: 0 });
+  });
+});
+
+describe("labelBox", () => {
+  it("sizes a chip from the character count, fixed height, at its point", () => {
+    // width = len * 7.2 + 12 (padding); height = 12 + 8.
+    expect(labelBox({ x: 10, y: 20, text: "Label" })).toEqual({
+      x: 10,
+      y: 20,
+      w: 5 * 7.2 + 12,
+      h: 20,
+    });
+  });
+  it("gives empty or blank text no width, so it cannot be hit", () => {
+    expect(labelBox({ x: 5, y: 5, text: "" }).w).toBe(0);
+    expect(labelBox({ x: 5, y: 5, text: "   " }).w).toBe(0);
+  });
+});
+
+describe("hitBox", () => {
+  it("returns a box as itself and a text label as its chip bounds", () => {
+    const b = { kind: "box" as const, ...box, colour: "fg-danger", stroke: 3 };
+    expect(hitBox(b)).toBe(b); // a box is its own hit-box
+    expect(hitBox(b)).toMatchObject(box);
+    const t = { kind: "text" as const, x: 4, y: 8, colour: "fg-info", text: "Hi" };
+    expect(hitBox(t)).toEqual({ x: 4, y: 8, w: 2 * 7.2 + 12, h: 20 });
+  });
+  it("lets boxAt hit a text label through its chip bounds", () => {
+    const t = { kind: "text" as const, x: 0, y: 0, colour: "fg-info", text: "Hi" };
+    expect(boxAt([hitBox(t)], 5, 5)).toBe(0); // inside the chip
+    expect(boxAt([hitBox(t)], 500, 5)).toBe(-1); // past the chip
   });
 });
 

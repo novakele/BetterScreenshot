@@ -53,6 +53,7 @@ import {
 } from "@/profiles";
 import { detectArrays, type DetectedArray } from "@/records";
 import {
+  type Annotation,
   boxAt,
   caidoScheme,
   canCopyImages,
@@ -64,9 +65,9 @@ import {
   handleCursor,
   handlePoint,
   HANDLES,
+  hitBox,
   moveBox,
   pngBlob,
-  type Rect,
   resizeBox,
   SCALE,
   type Scheme,
@@ -430,38 +431,48 @@ const stageStyle = computed(() => ({
 /** Never taller than the screen, less Caido's dialog title and margins. */
 const windowStyle = { maxHeight: "calc(100vh - 11rem)" };
 
-/** Rectangles the user drew on the preview. Transient: not stored. */
+/** Boxes and text labels the user placed on the preview. Transient: not stored. */
 const annotate = ref(false);
-const annotations = ref<Rect[]>([]);
+const annotations = ref<Annotation[]>([]);
+/** The Annotate tool: a box is dragged, a text label is clicked into place. */
+const tool = ref<"box" | "text">("box");
+const TOOLS = [
+  { id: "box", label: "Box" },
+  { id: "text", label: "Text" },
+] as const;
 /** Caido colour tokens, resolved per scheme so a box follows the image. */
 const ANN_COLOURS = ["fg-danger", "fg-warn", "fg-success", "fg-info"];
 const ANN_WIDTHS = [1, 2, 3, 4];
 const annColour = ref("fg-danger");
 const annWidth = ref(3);
 const previewImg = useTemplateRef<HTMLImageElement>("previewImg");
-/** The selected box (for move, resize, delete), as an index into annotations. */
+/** The selected annotation (for move, resize, delete), as an index. */
 const selected = ref<number>();
-/** The box being dragged — new, moved or resized — shown live over the image. */
-const draft = ref<Rect>();
-// The caption on the selected box. Editing it redraws (annotations is a deep
-// redraw dep) and is transient like the box itself — not saved, not in a profile.
-const selectedLabel = computed(() =>
-  selected.value !== undefined
-    ? (annotations.value[selected.value]?.label ?? "")
-    : "",
+const selectedAnn = computed<Annotation | undefined>(() =>
+  selected.value !== undefined ? annotations.value[selected.value] : undefined,
 );
+/** The annotation being dragged — new, moved or resized — shown live. */
+const draft = ref<Annotation>();
+// The one Label field: a text label edits its own text, a box its caption.
+// Editing redraws (annotations is a deep redraw dep) and is transient — not
+// saved, not in a profile.
+const selectedLabel = computed(() => {
+  const a = selectedAnn.value;
+  if (a === undefined) return "";
+  return a.kind === "text" ? a.text : (a.label ?? "");
+});
 const setLabel = (e: Event) => {
   const i = selected.value;
-  if (i === undefined) return;
-  const box = annotations.value[i];
-  if (box === undefined) return;
+  const a = selectedAnn.value;
+  if (i === undefined || a === undefined) return;
+  const value = (e.target as HTMLInputElement).value;
   const arr = annotations.value.slice();
-  arr[i] = { ...box, label: (e.target as HTMLInputElement).value };
+  arr[i] = a.kind === "text" ? { ...a, text: value } : { ...a, label: value };
   annotations.value = arr;
 };
 const gesture = ref<"draw" | "move" | "resize">();
 let grab: { x: number; y: number } | undefined; // pointer at press, image px
-let origin: Rect | undefined; // the box as it was when the drag began
+let origin: Annotation | undefined; // the annotation as it was when the drag began
 let handle: Handle | undefined; // which handle a resize is dragging
 let handleOffset: { x: number; y: number } | undefined; // grab point vs handle
 let liftIndex: number | undefined; // where a lifted box goes back
@@ -878,10 +889,10 @@ const annPointerDown = (e: PointerEvent) => {
   const p = atImage(e);
   if (!p) return;
   grab = { x: p.x, y: p.y };
-  // A handle of the selected box resizes it.
+  // A handle of the selected box resizes it (text labels have no handles).
   const si = selected.value;
   const sel = si !== undefined ? annotations.value[si] : undefined;
-  if (si !== undefined && sel) {
+  if (si !== undefined && sel && sel.kind === "box") {
     const h = handleAt(sel, p.x, p.y, p.tol);
     if (h) {
       lift(si, "resize");
@@ -892,25 +903,29 @@ const annPointerDown = (e: PointerEvent) => {
       return;
     }
   }
-  // A box under the pointer gets selected and moved.
-  const i = boxAt(annotations.value, p.x, p.y);
+  // An annotation under the pointer gets selected and moved (either tool).
+  const i = boxAt(annotations.value.map(hitBox), p.x, p.y);
   if (i >= 0) {
     selected.value = i;
     lift(i, "move");
     previewImg.value.setPointerCapture(e.pointerId);
     return;
   }
-  // Empty space: deselect and draw a new box.
+  // Empty space: deselect, then draw a box or place a text label by tool.
   selected.value = undefined;
   gesture.value = "draw";
-  draft.value = {
-    x: p.x,
-    y: p.y,
-    w: 0,
-    h: 0,
-    colour: annColour.value,
-    stroke: annWidth.value,
-  };
+  draft.value =
+    tool.value === "text"
+      ? { kind: "text", x: p.x, y: p.y, colour: annColour.value, text: "Label" }
+      : {
+          kind: "box",
+          x: p.x,
+          y: p.y,
+          w: 0,
+          h: 0,
+          colour: annColour.value,
+          stroke: annWidth.value,
+        };
   previewImg.value.setPointerCapture(e.pointerId);
 };
 /** The cursor to show while hovering, by what is under the pointer. */
@@ -926,40 +941,51 @@ const annPointerMove = (e: PointerEvent) => {
       cursor.value = "default";
       return;
     }
-    const sel =
-      selected.value !== undefined
-        ? annotations.value[selected.value]
-        : undefined;
-    const h = sel ? handleAt(sel, p.x, p.y, p.tol) : undefined;
+    const sel = selectedAnn.value;
+    const h =
+      sel && sel.kind === "box" ? handleAt(sel, p.x, p.y, p.tol) : undefined;
     cursor.value = h
       ? handleCursor(h)
-      : boxAt(annotations.value, p.x, p.y) >= 0
+      : boxAt(annotations.value.map(hitBox), p.x, p.y) >= 0
         ? "move"
-        : "crosshair";
+        : tool.value === "text"
+          ? "copy"
+          : "crosshair";
     return;
   }
   if (!p || !grab) return;
   if (gesture.value === "draw") {
-    draft.value = {
-      x: Math.min(p.x, grab.x),
-      y: Math.min(p.y, grab.y),
-      w: Math.abs(p.x - grab.x),
-      h: Math.abs(p.y - grab.y),
-      colour: annColour.value,
-      stroke: annWidth.value,
-    };
+    // A text label is dropped at the press point; only a box grows on drag.
+    if (draft.value?.kind === "box")
+      draft.value = {
+        kind: "box",
+        x: Math.min(p.x, grab.x),
+        y: Math.min(p.y, grab.y),
+        w: Math.abs(p.x - grab.x),
+        h: Math.abs(p.y - grab.y),
+        colour: annColour.value,
+        stroke: annWidth.value,
+      };
   } else if (gesture.value === "move" && origin) {
-    draft.value = {
-      ...origin,
-      ...moveBox(
-        origin,
-        p.x - grab.x,
-        p.y - grab.y,
-        imageWidthCss.value,
-        imageHeightCss.value,
-      ),
-    };
-  } else if (gesture.value === "resize" && origin && handle) {
+    const moved = moveBox(
+      hitBox(origin),
+      p.x - grab.x,
+      p.y - grab.y,
+      imageWidthCss.value,
+      imageHeightCss.value,
+    );
+    // moveBox keeps the chip's x/y aligned with its hit-box, so a text label
+    // just takes the new top-left; a box takes the whole rectangle.
+    draft.value =
+      origin.kind === "text"
+        ? { ...origin, x: moved.x, y: moved.y }
+        : { ...origin, ...moved };
+  } else if (
+    gesture.value === "resize" &&
+    origin &&
+    origin.kind === "box" &&
+    handle
+  ) {
     // Keep the grab point's offset from the handle, so the edge doesn't jump.
     const ox = handleOffset?.x ?? 0;
     const oy = handleOffset?.y ?? 0;
@@ -978,7 +1004,9 @@ const annPointerUp = () => {
   grab = origin = handle = handleOffset = liftIndex = undefined;
   if (!d) return;
   if (g === "draw") {
-    if (d.w < ANN_MIN || d.h < ANN_MIN) return; // ignore a stray click
+    // A box needs a minimum size (ignore a stray click); a text label drops
+    // wherever it was clicked, ready for the user to type over "Label".
+    if (d.kind === "box" && (d.w < ANN_MIN || d.h < ANN_MIN)) return;
     annotations.value = [...annotations.value, d];
     selected.value = annotations.value.length - 1;
     return;
@@ -996,7 +1024,7 @@ const annSwatches = computed(() =>
   ANN_COLOURS.map((name) => ({ name, css: colourToken(name, scheme.value) })),
 );
 /** Position (in % of the image) of a box, so it tracks a shrunk preview. */
-const asPercent = (b: Rect) => ({
+const asPercent = (b: { x: number; y: number; w: number; h: number }) => ({
   left: `${(b.x / imageWidthCss.value) * 100}%`,
   top: `${(b.y / imageHeightCss.value) * 100}%`,
   width: `${(b.w / imageWidthCss.value) * 100}%`,
@@ -1005,26 +1033,34 @@ const asPercent = (b: Rect) => ({
 const hasImage = computed(
   () => imageWidthCss.value > 0 && imageHeightCss.value > 0,
 );
-const draftStyle = computed(() =>
-  draft.value && hasImage.value
-    ? {
-        ...asPercent(draft.value),
-        borderColor: colourToken(draft.value.colour, scheme.value),
-        borderWidth: `${draft.value.stroke}px`,
-      }
-    : undefined,
-);
-/** The box the handles sit on: the live edit, else the selected box. */
-const selectionRect = computed<Rect | undefined>(() => {
-  if (gesture.value === "move" || gesture.value === "resize")
-    return draft.value;
-  return selected.value !== undefined
-    ? annotations.value[selected.value]
-    : undefined;
+/** The live outline of the draft: a box border, or the chip bounds of a label. */
+const draftStyle = computed(() => {
+  const d = draft.value;
+  if (!d || !hasImage.value) return undefined;
+  const borderColor = colourToken(d.colour, scheme.value);
+  return {
+    ...asPercent(hitBox(d)),
+    borderColor,
+    borderWidth: d.kind === "box" ? `${d.stroke}px` : "2px",
+  };
 });
+/** The annotation the selection UI tracks: the live edit, else the selected one. */
+const liveSelection = computed<Annotation | undefined>(() =>
+  gesture.value === "move" || gesture.value === "resize"
+    ? draft.value
+    : selectedAnn.value,
+);
+/** Resize handles sit on a selected box only (a text label has none). */
 const handleDots = computed(() => {
-  const b = selectionRect.value;
-  if (!b || !annotate.value || choosing.value || !hasImage.value) return [];
+  const b = liveSelection.value;
+  if (
+    !b ||
+    b.kind !== "box" ||
+    !annotate.value ||
+    choosing.value ||
+    !hasImage.value
+  )
+    return [];
   return HANDLES.map((h) => {
     const pt = handlePoint(b, h);
     return {
@@ -1034,6 +1070,17 @@ const handleDots = computed(() => {
       cursor: handleCursor(h),
     };
   });
+});
+/** A selected text label gets an outline, since it carries no handles. */
+const textOutlineStyle = computed(() => {
+  const a = selectedAnn.value;
+  // Skipped mid-drag: the draft outline already marks it then.
+  if (!a || a.kind !== "text" || gesture.value) return undefined;
+  if (!annotate.value || choosing.value || !hasImage.value) return undefined;
+  return {
+    ...asPercent(hitBox(a)),
+    borderColor: colourToken(a.colour, scheme.value),
+  };
 });
 const annUndo = () => {
   annotations.value = annotations.value.slice(0, -1);
@@ -1653,6 +1700,15 @@ const lineCount = (event: Event) => {
             </div>
             <template v-if="annotate">
               <div class="flex items-center justify-between gap-2">
+                Tool
+                <Switch
+                  v-model="tool"
+                  label="Tool"
+                  :options="TOOLS"
+                  testid="annotate-tool"
+                />
+              </div>
+              <div class="flex items-center justify-between gap-2">
                 Colour
                 <div class="flex gap-1.5" data-testid="ann-colours">
                   <button
@@ -1729,9 +1785,13 @@ const lineCount = (event: Event) => {
                 </button>
               </div>
               <span class="text-caption text-fg-muted">
-                Drag on the preview to draw a box. Click a box to select it,
-                then drag it to move or drag a handle to resize; Delete removes
-                it. Boxes are part of the image, so Copy and Save include them.
+                <template v-if="tool === 'text'"
+                  >Click the preview to drop a text label, then type its words
+                  in the Label field.</template
+                ><template v-else>Drag on the preview to draw a box.</template>
+                Click an annotation to select it, then drag to move it (a box
+                also resizes by its handles); Delete removes it. Annotations are
+                part of the image, so Copy and Save include them.
               </span>
             </template>
           </section>
@@ -1869,6 +1929,12 @@ const lineCount = (event: Event) => {
               class="absolute rounded border-solid pointer-events-none"
               :style="draftStyle"
               data-testid="ann-draft"
+            ></div>
+            <div
+              v-if="textOutlineStyle"
+              class="absolute rounded border border-dashed pointer-events-none"
+              :style="textOutlineStyle"
+              data-testid="ann-text-outline"
             ></div>
             <div
               v-for="dot in handleDots"

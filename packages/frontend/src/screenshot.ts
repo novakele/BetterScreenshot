@@ -9,6 +9,7 @@ import { GAP, layoutPanes, type Pane } from "./layout";
 export type Scheme = "dark" | "light";
 /** A rectangle the user drew, in image (CSS) pixels from the top-left. */
 export type Rect = {
+  kind: "box";
   x: number;
   y: number;
   w: number;
@@ -19,10 +20,51 @@ export type Rect = {
   /** An optional short caption drawn on a chip at the box's top-left. */
   label?: string;
 };
-export type Options = { scheme: Scheme; frame: boolean; annotations?: Rect[] };
+/** A standalone caption placed at a point, drawn as the same chip. */
+export type TextLabel = {
+  kind: "text";
+  /** Top-left of the chip, in image (CSS) pixels, like a box. */
+  x: number;
+  y: number;
+  colour: string;
+  text: string;
+};
+export type Annotation = Rect | TextLabel;
+export type Options = {
+  scheme: Scheme;
+  frame: boolean;
+  annotations?: Annotation[];
+};
 
 // --- Selecting, moving and resizing a box (all in image pixels) ---
 type XYWH = { x: number; y: number; w: number; h: number };
+
+// --- Chip (box caption and standalone label) metrics, in image pixels ---
+const CHIP_FONT_PX = 12;
+const CHIP_PAD_X = 6;
+const CHIP_HEIGHT = CHIP_FONT_PX + 8;
+const CHIP_FONT = `600 ${CHIP_FONT_PX}px ui-sans-serif, system-ui, sans-serif`;
+// Average glyph width of the chip font. The on-image chip is measured exactly
+// (measureText); this estimate only sizes the hit-box, which needs no canvas.
+const CHIP_CHAR_W = CHIP_FONT_PX * 0.6;
+/**
+ * The chip bounds of a text label, for hit-testing and the selection outline.
+ * Pure (no canvas): width is estimated from the character count, so it is an
+ * approximation of the drawn chip. Empty text has no box.
+ */
+export function labelBox(l: { x: number; y: number; text: string }): XYWH {
+  const text = l.text.trim();
+  return {
+    x: l.x,
+    y: l.y,
+    w: text === "" ? 0 : text.length * CHIP_CHAR_W + CHIP_PAD_X * 2,
+    h: CHIP_HEIGHT,
+  };
+}
+/** The hit-box of any annotation: a box is itself, a text label is its chip. */
+export function hitBox(a: Annotation): XYWH {
+  return a.kind === "text" ? labelBox(a) : a;
+}
 /** The eight resize handles, named by the compass point they sit on. */
 export const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 export type Handle = (typeof HANDLES)[number];
@@ -582,35 +624,42 @@ export function draw(
     ctx.fillText(run.text, run.x, run.y);
   }
 
+  // Accent fill, text in the scheme's base colour (dark on a dark theme, light
+  // on a light one): reads either way, and uses no raw colour. Width is the
+  // real measured text, so the on-image chip fits its caption exactly.
+  const drawChip = (x: number, y: number, text: string, fill: string) => {
+    ctx.font = CHIP_FONT;
+    ctx.textBaseline = "middle";
+    const chipW = ctx.measureText(text).width + CHIP_PAD_X * 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, chipW, CHIP_HEIGHT, 3);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.fillStyle = colors.paper;
+    ctx.fillText(text, x + CHIP_PAD_X, y + CHIP_HEIGHT / 2 + 0.5);
+  };
+
   // Annotations are in image (CSS) pixels from the top-left, so paint them in
   // the plain scaled space, over everything, baked into the PNG.
   if (annotations && annotations.length > 0) {
     ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    for (const r of annotations) {
-      const colour = colourToken(r.colour, scheme);
+    for (const a of annotations) {
+      const colour = colourToken(a.colour, scheme);
+      if (a.kind === "text") {
+        const text = a.text.trim();
+        if (text !== "") drawChip(a.x, a.y, text, colour); // empty draws nothing
+        continue;
+      }
       ctx.beginPath();
-      ctx.roundRect(r.x, r.y, r.w, r.h, 3);
-      ctx.lineWidth = r.stroke;
+      ctx.roundRect(a.x, a.y, a.w, a.h, 3);
+      ctx.lineWidth = a.stroke;
       ctx.strokeStyle = colour;
       ctx.stroke();
-      const label = r.label?.trim();
+      const label = a.label?.trim();
       if (label !== undefined && label !== "") {
-        const fontPx = 12;
-        const padX = 6;
-        const chipH = fontPx + 8;
-        ctx.font = `600 ${fontPx}px ui-sans-serif, system-ui, sans-serif`;
-        ctx.textBaseline = "middle";
-        const chipW = ctx.measureText(label).width + padX * 2;
         // Above the box, or just inside its top when there is no room above.
-        const ly = r.y - chipH - 2 < 0 ? r.y + 2 : r.y - chipH - 2;
-        ctx.beginPath();
-        ctx.roundRect(r.x, ly, chipW, chipH, 3);
-        // Accent fill, text in the scheme's base colour (dark on a dark theme,
-        // light on a light one): reads either way, and uses no raw colour.
-        ctx.fillStyle = colour;
-        ctx.fill();
-        ctx.fillStyle = colors.paper;
-        ctx.fillText(label, r.x + padX, ly + chipH / 2 + 0.5);
+        const ly = a.y - CHIP_HEIGHT - 2 < 0 ? a.y + 2 : a.y - CHIP_HEIGHT - 2;
+        drawChip(a.x, ly, label, colour);
       }
     }
   }
