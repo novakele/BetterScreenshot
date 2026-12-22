@@ -605,14 +605,11 @@ export function draw(
         const ly = r.y - chipH - 2 < 0 ? r.y + 2 : r.y - chipH - 2;
         ctx.beginPath();
         ctx.roundRect(r.x, ly, chipW, chipH, 3);
-        // Pane fill with the box's accent for border and text: the fg-* tokens
-        // are made to read on the surface, so no raw contrast colour is needed.
-        ctx.fillStyle = colors.pane;
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = colour;
-        ctx.stroke();
+        // Accent fill, text in the scheme's base colour (dark on a dark theme,
+        // light on a light one): reads either way, and uses no raw colour.
         ctx.fillStyle = colour;
+        ctx.fill();
+        ctx.fillStyle = colors.paper;
         ctx.fillText(label, r.x + padX, ly + chipH / 2 + 0.5);
       }
     }

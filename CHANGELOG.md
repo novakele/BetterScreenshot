@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0]
+
+- **Labels on annotations**: select a box and a **Label** field appears; the caption is drawn on a chip at the box's top-left, in the box's colour, so a report can say *what* each box marks — for example a forged `alg:none` token. Like the boxes themselves, labels are not saved and clear when the image reflows.
+
 ## [0.2.1]
 
 - The Automate screenshot's title is now just **Automate**, without the session number and attack timestamp — a cleaner heading that keeps a date out of the image.

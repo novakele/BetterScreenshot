@@ -117,6 +117,7 @@ Turn **Annotate** on and drag on the preview to draw a rectangle around the part
 
 - Pick a **colour** and a **line width** before you draw.
 - **Click** a box to select it, then **drag it to move** or **drag a handle to resize** it. **Delete** removes the selected box; **Undo** and **Clear** remove the last one or all of them.
+- With a box selected, a **Label** field appears: type a short caption and it is drawn on a chip at the box's top-left — for calling out *what* the box marks, such as a forged `alg:none` token.
 - The boxes are painted onto the image, so **Copy** and **Save** include them. A box draws *over* the text, it does not hide what is under it: redact a secret in **Parts**, don't just cover it.
 
 Boxes are not saved, and they clear themselves when the image changes shape (a layout, Parts, trim or wrap change), so a box never ends up pointing at the wrong place.
