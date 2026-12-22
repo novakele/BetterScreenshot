@@ -11,13 +11,15 @@ export type SessionRef = { id: string; name: string; entries: EntryRef[] };
 
 /** Every Automate session with its entries, for the Session/Entry pickers. */
 export function listSessions(sdk: FrontendSDK): SessionRef[] {
-  return sdk.automate.getSessions().map((s) => ({
-    id: s.id,
-    name: s.name,
-    entries: sdk.automate
-      .getEntries(s.id)
-      .map((e) => ({ id: e.id, name: e.name })),
-  }));
+  return [...sdk.automate.getSessions()]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      entries: sdk.automate
+        .getEntries(s.id)
+        .map((e) => ({ id: e.id, name: e.name })),
+    }));
 }
 
 /** The total number of requests in an entry, for the summary line. */
@@ -51,6 +53,9 @@ export async function fetchRows(
     id: entryId,
     offset,
     limit,
+    // shortcut: POSITION/ASC to match Caido's Automate grid (send order); if the
+    // VM shows a different order, switch `by` to "ID".
+    order: { by: "POSITION", ordering: "ASC" },
   });
   const edges = q.automateEntry?.requestsByOffset.edges ?? [];
   return edges.map(({ node }) => {

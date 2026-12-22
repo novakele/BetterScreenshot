@@ -66,16 +66,23 @@ export function statusToken(status?: number): string | undefined {
   return undefined;
 }
 
-/** Cut `text` to `n` characters, marking the remainder; n <= 0 means no cut. */
+/**
+ * Cut `text` to `n` characters, marking the remainder; n <= 0 means no cut.
+ * Control characters (newlines, tabs) are turned into spaces first: a cell is
+ * one monospace line, so a stray line break would misalign every column after
+ * it. Counts and slices by code point, so an emoji is never split.
+ */
 export function truncate(text: string, n: number): Cell {
-  if (n > 0 && text.length > n) {
+  // eslint-disable-next-line no-control-regex -- control chars are the target
+  const chars = [...text.replace(/[\u0000-\u001f\u007f]/g, " ")];
+  if (n > 0 && chars.length > n) {
     return {
-      text: text.slice(0, n),
-      marker: ` [+${text.length - n} chars]`,
+      text: chars.slice(0, n).join(""),
+      marker: ` [+${chars.length - n} chars]`,
       align: "left",
     };
   }
-  return { text, align: "left" };
+  return { text: chars.join(""), align: "left" };
 }
 
 /** The columns to draw, in order, for a run with `payloadCount` payloads. */

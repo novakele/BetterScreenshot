@@ -401,6 +401,7 @@ const number = (event: Event, min: number, max: number) => {
 };
 
 const rendered = computed(() => {
+  if (automate) return []; // automate mode draws a table, not the exchange
   const options = {
     focus: focused.value,
     choices: choices.value,
@@ -636,7 +637,9 @@ const togglePayload = (i: number) => {
   };
 };
 
+let loadToken = 0;
 const loadRows = async () => {
+  const turn = ++loadToken;
   if (!entryId.value) {
     rows.value = [];
     total.value = 0;
@@ -645,21 +648,25 @@ const loadRows = async () => {
   }
   loadingRows.value = true;
   try {
-    total.value = await countRows(sdk, entryId.value);
-    rows.value = await fetchRows(
+    const t = await countRows(sdk, entryId.value);
+    const r = await fetchRows(
       sdk,
       entryId.value,
       rangeFrom.value,
       rangeTo.value,
     );
+    if (turn !== loadToken) return; // a newer load started: drop this result
+    total.value = t;
+    rows.value = r;
     problem.value = undefined;
   } catch (err) {
+    if (turn !== loadToken) return;
     rows.value = [];
     problem.value = err instanceof Error ? err.message : String(err);
   } finally {
-    loadingRows.value = false;
+    if (turn === loadToken) loadingRows.value = false;
   }
-  await redraw();
+  if (turn === loadToken) await redraw();
 };
 
 let drawing = 0;

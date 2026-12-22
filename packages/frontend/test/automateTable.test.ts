@@ -49,6 +49,14 @@ describe("truncate", () => {
   it("keeps a value exactly n long", () => {
     expect(truncate("12345", 5).marker).toBeUndefined();
   });
+  it("turns control characters into spaces so cells stay one line", () => {
+    expect(truncate("a\nb\tc", 0)).toEqual({ text: "a b c", align: "left" });
+  });
+  it("counts and slices by code point, never splitting an emoji", () => {
+    const c = truncate("😀😀😀", 2);
+    expect(c.text).toBe("😀😀");
+    expect(c.marker).toBe(" [+1 chars]");
+  });
 });
 
 describe("columnsFor", () => {

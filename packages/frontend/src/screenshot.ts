@@ -403,7 +403,12 @@ export function tableSnapshot(
     colLeft.push(x);
     x += w * charW + gap;
   }
-  const tableW = model.widths.length > 0 ? x - gap + padX : padX * 2;
+  let tableW = model.widths.length > 0 ? x - gap + padX : padX * 2;
+  // A long summary must not run past the edge of a narrow table.
+  if (model.summary !== undefined) {
+    const summaryW = measure.measureText(model.summary).width + padX * 2;
+    if (summaryW > tableW) tableW = summaryW;
+  }
 
   const runs: Run[] = [];
   let line = 0;
@@ -481,6 +486,10 @@ export function tableSnapshot(
   }
 
   const tableH = padY * 2 + line * step - Math.round(step - lineH);
+  if (tableH > MAX_HEIGHT)
+    throw new Error(
+      "This is too many rows for one image. Show a smaller range",
+    );
   return {
     width: tableW,
     height: tableH,
