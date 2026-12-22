@@ -47,7 +47,7 @@ The backend and frontend import the **built** `packages/shared/dist`. Run `pnpm 
 
 The window renders the panes as real HTML in a hidden box teleported to `<body>`, at the chosen width. `screenshot.ts` reads where each character is with DOM ranges and paints the same characters on a canvas at 2×. The preview is that PNG, so the preview is the file. Pixel checks found the letters at the same positions as the browser draws them.
 
-- Pane size: the hidden panes are always as wide as their text, up to Columns. `capture(…, { match })` then evens them out: the widest width when stacked, the tallest height side by side.
+- Pane size: the hidden panes are always as wide as their text, up to Columns. `capture(…, { match })` then evens them out: the widest width when stacked, the tallest height side by side. The response size/time footer is `self-end` (`data-info`), so it right-aligns to the pane's natural DOM width; when match widens a stacked pane, `capture()` nudges that run right by `pane.width - size.width` so it tracks the painted right edge instead of floating mid-pane.
 - Columns: the text of each line is `calc(N + 0.5ch)` wide. Never use a percentage as a limit inside a `fit-content` box: the browser ignores it when sizing, and boxes become as wide as the unwrapped text.
 - `definitionOf` in `screenshot.ts` reads Caido's style sheet to get the colours of the scheme not on screen. After a Caido upgrade, check both schemes.
 - Images over 8,000 CSS pixels high are refused with a message.

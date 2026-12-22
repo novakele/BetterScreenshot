@@ -293,6 +293,11 @@ export function capture(
     const originX = box.left - pane.x;
     const originY = box.top - pane.y;
     const scrolled = pre?.scrollTop ?? 0;
+    // A self-end footer (the response size/time) is right-aligned to the pane's
+    // natural width in the DOM. When `match` widens this pane, follow it to the
+    // widened right edge, or the footer floats mid-pane. `widen` is 0 otherwise.
+    const info = element.querySelector("[data-info]");
+    const widen = pane.width - size.width;
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const node = walker.currentNode as Text;
@@ -305,7 +310,8 @@ export function capture(
           0;
       const shift = inside ? scrolled : after ? overflow : 0;
       if (node.data.trim() === "" && !inside) continue;
-      runs.push(...textRuns(node, originX, originY - shift));
+      const nudge = info?.contains(node) === true ? widen : 0;
+      runs.push(...textRuns(node, originX - nudge, originY - shift));
     }
     for (const icon of Array.from(element.querySelectorAll("i"))) {
       const run = iconRun(icon, originX, originY - overflow);

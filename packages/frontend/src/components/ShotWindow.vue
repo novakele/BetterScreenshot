@@ -2030,6 +2030,7 @@ const lineCount = (event: Event) => {
           <span
             v-if="part.part === 'response' && responseInfo"
             class="self-end text-fg-muted text-caption"
+            data-info
             >{{ responseInfo }}</span
           >
         </div>

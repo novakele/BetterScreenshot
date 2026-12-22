@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.1]
+
+- Fixed: the response **size and time** footer floated in the middle of the response pane — and shifted as response toggles changed — when **Match** widened a stacked response to the request's width. It now stays at the pane's bottom-right.
+
 ## [0.5.0]
 
 - **Standalone text labels**: the Annotate panel gains a **Box / Text** tool switch. With **Text**, click the preview to drop a label on its own — move it, colour it and caption it like a box, but with no rectangle — for pointing at a spot without boxing it. Box labels still work, and like the boxes themselves, labels are not saved and clear when the image reflows.
