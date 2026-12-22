@@ -44,22 +44,30 @@ const CHIP_FONT_PX = 12;
 const CHIP_PAD_X = 6;
 const CHIP_HEIGHT = CHIP_FONT_PX + 8;
 const CHIP_FONT = `600 ${CHIP_FONT_PX}px ui-sans-serif, system-ui, sans-serif`;
-// Average glyph width of the chip font. The on-image chip is measured exactly
-// (measureText); this estimate only sizes the hit-box, which needs no canvas.
+// Average glyph width of the chip font, for the no-canvas fallback below.
 const CHIP_CHAR_W = CHIP_FONT_PX * 0.6;
 /**
+ * The painted chip width in image (CSS) pixels: the real measured text, so the
+ * hit-box and the selection/draft outline match the chip `draw()` paints. Falls
+ * back to a per-character estimate when there is no canvas (Node, tests). Empty
+ * text has no width. `measure` is initialised below, before any call runs.
+ */
+export function labelWidth(text: string): number {
+  const t = text.trim();
+  if (t === "") return 0;
+  if (measure) {
+    measure.font = CHIP_FONT;
+    return measure.measureText(t).width + CHIP_PAD_X * 2;
+  }
+  return t.length * CHIP_CHAR_W + CHIP_PAD_X * 2;
+}
+/**
  * The chip bounds of a text label, for hit-testing and the selection outline.
- * Pure (no canvas): width is estimated from the character count, so it is an
- * approximation of the drawn chip. Empty text has no box.
+ * Width comes from `labelWidth`, so it tracks the drawn chip. Empty text has no
+ * box.
  */
 export function labelBox(l: { x: number; y: number; text: string }): XYWH {
-  const text = l.text.trim();
-  return {
-    x: l.x,
-    y: l.y,
-    w: text === "" ? 0 : text.length * CHIP_CHAR_W + CHIP_PAD_X * 2,
-    h: CHIP_HEIGHT,
-  };
+  return { x: l.x, y: l.y, w: labelWidth(l.text), h: CHIP_HEIGHT };
 }
 /** The hit-box of any annotation: a box is itself, a text label is its chip. */
 export function hitBox(a: Annotation): XYWH {
@@ -636,7 +644,7 @@ export function draw(
   const drawChip = (x: number, y: number, text: string, fill: string) => {
     ctx.font = CHIP_FONT;
     ctx.textBaseline = "middle";
-    const chipW = ctx.measureText(text).width + CHIP_PAD_X * 2;
+    const chipW = labelWidth(text);
     ctx.beginPath();
     ctx.roundRect(x, y, chipW, CHIP_HEIGHT, 3);
     ctx.fillStyle = fill;

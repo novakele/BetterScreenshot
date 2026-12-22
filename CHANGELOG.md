@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.2]
+
+- Fixed: a selected standalone text label's dashed outline in the preview ran past the label chip (a transparent overshoot) for most captions. It now measures the real chip width, so it hugs the label. The saved or copied image was never affected.
+
 ## [0.5.1]
 
 - Fixed: the response **size and time** footer floated in the middle of the response pane — and shifted as response toggles changed — when **Match** widened a stacked response to the request's width. It now stays at the pane's bottom-right.
