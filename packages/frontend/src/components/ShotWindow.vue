@@ -51,6 +51,7 @@ import {
   type ProfileSettings,
   serializeProfiles,
 } from "@/profiles";
+import { detectArrays, type DetectedArray } from "@/records";
 import {
   boxAt,
   caidoScheme,
@@ -105,6 +106,10 @@ type Stored = {
   colours?: boolean;
   prettyRequest?: boolean;
   prettyResponse?: boolean;
+  /** Records subset of a JSON array in the response: chosen array and range. */
+  recordsArray?: string;
+  recordsFrom?: number;
+  recordsTo?: number;
   /** Show the stored response size in bytes under the response pane title. */
   showSize?: boolean;
   /** Show the response round-trip time under the response pane title. */
@@ -147,6 +152,30 @@ const numbers = ref(stored.numbers ?? true);
 const colours = ref(stored.colours ?? true);
 const prettyRequest = ref(stored.prettyRequest ?? true);
 const prettyResponse = ref(stored.prettyResponse ?? true);
+// Records subset (response body only). Persisted like the display settings
+// above, but deliberately not part of a profile (v1).
+const recordsArray = ref(stored.recordsArray ?? "");
+const recordsFrom = ref(stored.recordsFrom ?? 1);
+const recordsTo = ref(stored.recordsTo ?? 20);
+/** Arrays in the response body, largest first; empty hides the section. */
+const detectedArrays = computed<DetectedArray[]>(() =>
+  automate || !exchange.response ? [] : detectArrays(exchange.response.body),
+);
+/** The chosen array, or the largest when the stored path is gone. */
+const selectedArray = computed<DetectedArray | undefined>(
+  () =>
+    detectedArrays.value.find((a) => a.path === recordsArray.value) ??
+    detectedArrays.value[0],
+);
+const activeRecords = computed(() =>
+  selectedArray.value === undefined
+    ? undefined
+    : {
+        path: selectedArray.value.path,
+        from: recordsFrom.value,
+        to: recordsTo.value,
+      },
+);
 const showSize = ref(stored.showSize ?? false);
 const showTime = ref(stored.showTime ?? false);
 const imageOpen = ref(stored.imageOpen ?? false);
@@ -279,6 +308,7 @@ const rendered = computed(() => {
       result: render(exchange.response, "response", {
         ...options,
         pretty: prettyResponse.value,
+        records: activeRecords.value,
       }),
     });
   return parts;
@@ -572,6 +602,9 @@ watch(
     colours,
     prettyRequest,
     prettyResponse,
+    recordsArray,
+    recordsFrom,
+    recordsTo,
     showSize,
     showTime,
     frame,
@@ -594,6 +627,9 @@ watch(
       colours: colours.value,
       prettyRequest: prettyRequest.value,
       prettyResponse: prettyResponse.value,
+      recordsArray: recordsArray.value,
+      recordsFrom: recordsFrom.value,
+      recordsTo: recordsTo.value,
       showSize: showSize.value,
       showTime: showTime.value,
       frame: frame.value,
@@ -1432,6 +1468,60 @@ const lineCount = (event: Event) => {
                 lines
               </span>
             </label>
+          </section>
+
+          <section
+            v-if="!automate && detectedArrays.length > 0"
+            class="flex flex-col gap-2"
+            title="Show only a slice of a large JSON array in the response; the rest collapse to a grey marker"
+            data-testid="records"
+          >
+            <h2 class="text-caption font-bold uppercase text-fg-muted">
+              Records
+            </h2>
+            <label class="flex flex-col gap-1">
+              Array
+              <select
+                v-model="recordsArray"
+                class="px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
+                data-testid="records-array"
+              >
+                <option
+                  v-for="a in detectedArrays"
+                  :key="a.path"
+                  :value="a.path"
+                >
+                  {{ a.path }} ({{ a.length }})
+                </option>
+              </select>
+            </label>
+            <div
+              class="flex items-center justify-between gap-2"
+              title="The records to show, by position in the array (1 is the first)"
+            >
+              Records
+              <span class="flex items-center gap-1">
+                <input
+                  type="number"
+                  min="1"
+                  max="1000000"
+                  class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                  :value="recordsFrom"
+                  data-testid="records-from"
+                  @change="recordsFrom = number($event, 1, 1000000)"
+                />
+                to
+                <input
+                  type="number"
+                  min="1"
+                  max="1000000"
+                  class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                  :value="recordsTo"
+                  data-testid="records-to"
+                  @change="recordsTo = number($event, 1, 1000000)"
+                />
+              </span>
+            </div>
           </section>
 
           <section v-if="!automate" class="flex flex-col gap-2">

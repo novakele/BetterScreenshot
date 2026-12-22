@@ -1,6 +1,7 @@
 import type { Message } from "shared";
 
 import { prettify } from "./pretty";
+import { jsonValueEnd, subsetRecords } from "./records";
 
 import type { Role } from "@/highlight";
 
@@ -44,6 +45,11 @@ export type Options = {
   lines: number;
   /** Format the body: JSON indented, HTML and XML one tag per line. */
   pretty?: boolean;
+  /**
+   * Show only a slice of a JSON array in the response body: the array's path
+   * and a 1-based from–to record range. Applies to the response only.
+   */
+  records?: { path: string; from: number; to: number };
 };
 export type Rendered = { pieces: Piece[]; choices: Choice[] };
 
@@ -197,33 +203,6 @@ function shortenLong(text: string): Piece[] {
   }
   out.add(text.slice(at));
   return out.pieces;
-}
-
-/** Where a JSON value that starts at `from` ends. */
-function jsonValueEnd(text: string, from: number): number {
-  const first = text[from];
-  if (first === '"') {
-    for (let i = from + 1; i < text.length; i++) {
-      if (text[i] === "\\") i++;
-      else if (text[i] === '"') return i + 1;
-    }
-    return text.length;
-  }
-  if (first === "{" || first === "[") {
-    let depth = 0;
-    for (let i = from; i < text.length; i++) {
-      const c = text[i];
-      if (c === '"') i = jsonValueEnd(text, i) - 1;
-      else if (c === "{" || c === "[") depth++;
-      else if (c === "}" || c === "]") {
-        depth--;
-        if (depth === 0) return i + 1;
-      }
-    }
-    return text.length;
-  }
-  const end = /[,}\]\r\n]/.exec(text.slice(from));
-  return end ? from + end.index : text.length;
 }
 
 type Edit = {
@@ -387,7 +366,7 @@ function trim(pieces: Piece[], keepLines: number): Piece[] {
 export function render(
   message: Message,
   part: Part,
-  { focus, choices, lines: keepLines, pretty = false }: Options,
+  { focus, choices, lines: keepLines, pretty = false, records }: Options,
 ): Rendered {
   const out = new Builder();
   const list: Choice[] = [];
@@ -557,7 +536,15 @@ export function render(
       (part === "request" && /^[^\s<{[]+=/.test(body)),
     params,
   );
-  let pieces = applyParams(body, paramMode);
+  // Records runs first: slice the chosen array, then redact params within the
+  // kept elements (eachPlain leaves the slice markers untouched).
+  let pieces =
+    part === "response" && records
+      ? eachPlain(
+          subsetRecords(body, records.path, records.from, records.to),
+          (t) => applyParams(t, paramMode),
+        )
+      : applyParams(body, paramMode);
   if (focus) pieces = eachPlain(pieces, shortenLong);
   if (part === "response" && keepLines > 0) pieces = trim(pieces, keepLines);
   out.addAll(pieces);
