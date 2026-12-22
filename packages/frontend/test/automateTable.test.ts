@@ -24,7 +24,7 @@ describe("statusToken", () => {
   it("maps status classes to Caido tokens", () => {
     expect(statusToken(204)).toBe("fg-success");
     expect(statusToken(301)).toBe("fg-info");
-    expect(statusToken(404)).toBe("fg-warning");
+    expect(statusToken(404)).toBe("fg-warn");
     expect(statusToken(500)).toBe("fg-danger");
     expect(statusToken(undefined)).toBe("fg-danger");
     expect(statusToken(100)).toBeUndefined();

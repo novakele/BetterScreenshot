@@ -2,6 +2,7 @@
  * Draws the request and response panes as an image. Everything happens in the
  * page: no request leaves Caido, and no library is needed.
  */
+import { type Cell, type TableModel } from "./automateTable";
 import { ROLES } from "./highlight";
 import { GAP, layoutPanes, type Pane } from "./layout";
 
@@ -101,6 +102,8 @@ type Run = {
   muted: boolean;
   /** A colour of Caido's HTTP editor, `--color-syntax-<role>`. */
   role?: string;
+  /** A concrete colour (from `colourToken`), overriding muted/role/text. */
+  color?: string;
 };
 /** What was on screen, including the text that needs scrolling. */
 export type Snapshot = {
@@ -366,6 +369,127 @@ function palette(scheme: Scheme) {
   return colors;
 }
 
+/** A bold variant of a `fontOf` string (weight is its second token). */
+function boldOf(font: string): string {
+  const parts = font.split(" ");
+  if (parts.length >= 2) parts[1] = "700";
+  return parts.join(" ");
+}
+
+/**
+ * Lay a table model out as a Snapshot of positioned monospace runs: one pane
+ * box, a bold title, a muted header, the rows and a muted summary. Columns are
+ * as wide as their widest value (in characters), so they shrink to fit.
+ */
+export function tableSnapshot(
+  model: TableModel,
+  opts: { font: string; scheme: Scheme; colours: boolean; title?: string },
+): Snapshot {
+  if (!measure) throw new Error("The browser could not measure text");
+  measure.font = opts.font;
+  const charW = measure.measureText("0").width;
+  const metrics = measure.measureText("Mg");
+  const ascent = metrics.fontBoundingBoxAscent;
+  const lineH = ascent + metrics.fontBoundingBoxDescent;
+  const step = Math.round(lineH * 1.55);
+  const padX = Math.round(charW * 1.6);
+  const padY = Math.round(lineH * 0.7);
+  const gap = Math.round(charW * 2);
+  const bold = boldOf(opts.font);
+
+  const colLeft: number[] = [];
+  let x = padX;
+  for (const w of model.widths) {
+    colLeft.push(x);
+    x += w * charW + gap;
+  }
+  const tableW = model.widths.length > 0 ? x - gap + padX : padX * 2;
+
+  const runs: Run[] = [];
+  let line = 0;
+  const baseline = () => padY + ascent + line * step;
+
+  if (opts.title !== undefined) {
+    runs.push({
+      text: opts.title,
+      x: padX,
+      y: baseline(),
+      font: bold,
+      muted: false,
+    });
+    line++;
+  }
+  model.headers.forEach((h, i) => {
+    runs.push({
+      text: h,
+      x: colLeft[i] ?? padX,
+      y: baseline(),
+      font: opts.font,
+      muted: true,
+    });
+  });
+  line++;
+  for (const cells of model.rows) {
+    const y = baseline();
+    cells.forEach((cell: Cell, i) => {
+      const left = colLeft[i] ?? padX;
+      const colW = (model.widths[i] ?? 0) * charW;
+      const color =
+        cell.token !== undefined && opts.colours
+          ? colourToken(cell.token, opts.scheme)
+          : undefined;
+      if (cell.align === "right") {
+        runs.push({
+          text: cell.text,
+          x: left + colW - cell.text.length * charW,
+          y,
+          font: opts.font,
+          muted: false,
+          ...(color === undefined ? {} : { color }),
+        });
+      } else {
+        runs.push({
+          text: cell.text,
+          x: left,
+          y,
+          font: opts.font,
+          muted: false,
+          ...(color === undefined ? {} : { color }),
+        });
+        if (cell.marker !== undefined)
+          runs.push({
+            text: cell.marker,
+            x: left + cell.text.length * charW,
+            y,
+            font: opts.font,
+            muted: true,
+          });
+      }
+    });
+    line++;
+  }
+  if (model.summary !== undefined) {
+    const w = measure.measureText(model.summary).width;
+    runs.push({
+      text: model.summary,
+      x: Math.max(padX, tableW - padX - w),
+      y: baseline(),
+      font: opts.font,
+      muted: true,
+    });
+    line++;
+  }
+
+  const tableH = padY * 2 + line * step - Math.round(step - lineH);
+  return {
+    width: tableW,
+    height: tableH,
+    radius: 8,
+    panes: [{ x: 0, y: 0, width: tableW, height: tableH }],
+    runs,
+  };
+}
+
 export function draw(
   snapshot: Snapshot,
   { scheme, frame, annotations }: Options,
@@ -438,10 +562,12 @@ export function draw(
   ctx.textBaseline = "alphabetic";
   for (const run of snapshot.runs) {
     ctx.font = run.font;
-    ctx.fillStyle = run.muted
-      ? colors.muted
-      : ((run.role === undefined ? undefined : colors.syntax.get(run.role)) ??
-        colors.text);
+    ctx.fillStyle =
+      run.color ??
+      (run.muted
+        ? colors.muted
+        : ((run.role === undefined ? undefined : colors.syntax.get(run.role)) ??
+          colors.text));
     ctx.fillText(run.text, run.x, run.y);
   }
 

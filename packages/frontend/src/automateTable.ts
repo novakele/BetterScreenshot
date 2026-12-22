@@ -60,7 +60,7 @@ export type TableModel = {
 export function statusToken(status?: number): string | undefined {
   if (status === undefined) return "fg-danger"; // no response / error
   if (status >= 500) return "fg-danger";
-  if (status >= 400) return "fg-warning";
+  if (status >= 400) return "fg-warn";
   if (status >= 300) return "fg-info";
   if (status >= 200) return "fg-success";
   return undefined;
@@ -121,12 +121,20 @@ function cellOf(
       return truncate(row.payloads[column.index] ?? "", truncateAt);
     case "status":
       return {
-        text: row.status === undefined ? (row.error ? "error" : "—") : String(row.status),
+        text:
+          row.status === undefined
+            ? row.error !== undefined && row.error !== ""
+              ? "error"
+              : "—"
+            : String(row.status),
         align: "left",
         token: colours ? statusToken(row.status) : undefined,
       };
     case "length":
-      return { text: row.length === undefined ? "—" : String(row.length), align: "right" };
+      return {
+        text: row.length === undefined ? "—" : String(row.length),
+        align: "right",
+      };
     case "roundtrip":
       return {
         text: row.roundtrip === undefined ? "—" : `${row.roundtrip} ms`,
@@ -148,7 +156,9 @@ export function summaryLine(
 }
 
 /** Count rows by status (or "error"), ordered by status then errors last. */
-export function tallyStatuses(rows: AutomateRow[]): { label: string; n: number }[] {
+export function tallyStatuses(
+  rows: AutomateRow[],
+): { label: string; n: number }[] {
   const counts = new Map<string, number>();
   for (const row of rows) {
     const label = row.status === undefined ? "error" : String(row.status);
@@ -178,7 +188,7 @@ export function buildTable(
   const widths = columns.map((_, i) =>
     Math.max(
       headers[i]?.length ?? 0,
-      ...cells.map((r) => (r[i] ? cellWidth(r[i] as Cell) : 0)),
+      ...cells.map((r) => (r[i] ? cellWidth(r[i]) : 0)),
     ),
   );
   return { headers, rows: cells, widths, summary: opts.summary };
