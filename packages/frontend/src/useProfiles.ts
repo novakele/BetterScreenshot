@@ -6,7 +6,7 @@
  * keeps its own store and file format. The refs it returns are driven by the
  * template; the caller persists `profiles`/`activeProfileId` in `sdk.storage`.
  */
-import { computed, type Ref, ref, useTemplateRef } from "vue";
+import { computed, type Ref, ref } from "vue";
 
 import { type NamedProfile, newId, uniqueName } from "./profiles";
 import type { FrontendSDK } from "./types";
@@ -25,7 +25,9 @@ export function useProfiles<S>(opts: {
   parseFile: (text: string) => NamedProfile<S>[];
   serialize: (profiles: NamedProfile<S>[]) => string;
   fileName: string;
-  importRef: string;
+  // Opens the hidden file input. The component owns the one `useTemplateRef`
+  // (calling it twice with the same name throws "Cannot redefine property").
+  pickFile: () => void;
   capture: () => S;
   apply: (s: S) => void;
 }) {
@@ -132,9 +134,8 @@ export function useProfiles<S>(opts: {
     link.click();
     link.remove();
   };
-  const importFile = useTemplateRef<HTMLInputElement>(opts.importRef);
   const importProfiles = () => {
-    importFile.value?.click();
+    opts.pickFile();
   };
   const onImport = async (event: Event) => {
     const input = event.target as HTMLInputElement;

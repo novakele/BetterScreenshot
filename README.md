@@ -91,10 +91,11 @@ The window picks your most recent run. Its controls replace the request/response
 - **Session** and **Attack** choose which run and which of its attacks to show.
 - **Rows** is a range — *from* one position *to* another — so you can frame what matters. In a password spray you might show a few failures and the one that worked, as above.
 - **Truncate to N chars** shortens long payloads; the cut is marked `[+N chars]`.
+- **Decode payloads** shows a percent-encoded payload as the characters it stands for — a dirbust's `/admin` instead of the `%2fadmin` Caido sent on the wire. On by default; turn it off to show exactly what was sent (sometimes the encoding is the finding).
 - **Columns** turns ID, each payload, Status, Length and Roundtrip on or off. Each column is only as wide as its widest value.
 - **Summary** adds the footer: the whole run's total, how many rows are shown, and the status breakdown of those rows.
 
-**Theme**, **Frame**, **Colours**, **Annotate**, **Copy** and **Save** work exactly as they do for a request. Status codes are coloured like Caido's own: green for 2xx, amber for 4xx, red for 5xx and errors.
+**Theme**, **Frame**, **Colours**, **Annotate**, **Copy** and **Save** work exactly as they do for a request. Status codes are coloured like Caido's own: green for 2xx, amber for 4xx, red for 5xx and errors. **Profiles** work here too (see below): they save the Automate display style as a separate set from your request/response profiles.
 
 ## Profiles: save your settings
 

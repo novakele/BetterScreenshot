@@ -29,7 +29,8 @@ The build writes `dist/plugin_package.zip`.
 | `packages/backend/src/index.ts` | `getExchange(id)`: reads a stored request and response with `sdk.requests.get` |
 | `packages/frontend/src/commands.ts` | The two commands (a request/response screenshot and an Automate-results screenshot), their command-palette entries and the right-click menus |
 | `packages/frontend/src/automate.ts` | Reads an Automate run through `sdk.graphql`: its sessions and entries, the row count, and a range of result rows mapped to `AutomateRow` |
-| `packages/frontend/src/automateTable.ts` | Pure table model: the columns, content-width sizing, `[+N chars]` truncation, status colours and the summary line |
+| `packages/frontend/src/automateTable.ts` | Pure table model: the columns, content-width sizing, `[+N chars]` truncation, `decodePayload`, status colours and the summary line |
+| `packages/frontend/src/profiles.ts`, `useProfiles.ts`, `automateProfiles.ts` | Named presets. `profiles.ts` is the generic model (and the request/response settings); `useProfiles.ts` is the one list-management composable (select/new/rename/delete/import/export); `automateProfiles.ts` is the Automate display-style settings with their own format tag |
 | `packages/frontend/src/load.ts` | Turns the right-click context into an `Exchange`, with notes for the user |
 | `packages/frontend/src/focus.ts` | `render()`: what Focus, Parts and Trim hide, as pieces with grey markers. Pieces carry the line breaks of the original they stand for, so `toRows()` can number lines as in the original |
 | `packages/frontend/src/pretty.ts` | Pretty: reformats JSON (GraphQL query included), HTML and XML by changing white space only. Never parse and re-print values: big numbers and escapes must stay as sent |
@@ -64,6 +65,8 @@ The window renders the panes as real HTML in a hidden box teleported to `<body>`
 - A payload's `raw` is a `Blob`, but the host SDK hands it over already decoded, so it is used as text. `truncate()` still turns control characters into spaces and slices by code point.
 - There is no Automate right-click menu type, so the command palette and the request menus (`RequestRow`/`Request`/`Response`) are the entry points. Verify on a VM whether the entry also fires on Automate's own rows.
 - The summary breakdown is of the shown rows; the footer says "showing N" whenever fewer rows are drawn than the run holds, so the numbers never look wrong.
+- **Decode payloads** (on by default) maps each payload through `decodePayload` (a guarded `decodeURIComponent`) before the table is built, so a URL-encoded dirbust reads as `/admin`; status counts and the shown/total tally stay on the raw rows. Off shows the value exactly as Caido sent it.
+- **Profiles** work in Automate mode: `automateProfiles.ts` is a separate store of the display style only (truncation, summary, decode, columns, colours, scheme, frame — never the session/attack/range). Both modes drive the same panel through `useProfiles`; the window owns the one `useTemplateRef("importFile")` and passes a `pickFile` callback in, because calling `useTemplateRef` twice with one name throws.
 
 ## Caido behaviour to know
 

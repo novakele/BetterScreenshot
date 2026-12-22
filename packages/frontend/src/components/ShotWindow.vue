@@ -185,6 +185,10 @@ const applySettings = (s: ProfileSettings) => {
   showTime.value = s.showTime;
   frame.value = s.frame;
 };
+// One template ref for the single hidden file input (shared by both profile
+// sets; only the live mode's section renders it). useTemplateRef must not be
+// called twice with the same name, so the composable gets a pickFile callback.
+const importFile = useTemplateRef<HTMLInputElement>("importFile");
 const {
   profiles,
   activeProfileId,
@@ -208,7 +212,7 @@ const {
   parseFile: parseProfileFile,
   serialize: serializeProfiles,
   fileName: "betterscreenshot-profiles.json",
-  importRef: "importFile",
+  pickFile: () => importFile.value?.click(),
   capture: currentSettings,
   apply: applySettings,
 });
@@ -511,7 +515,7 @@ const {
   parseFile: parseAutomateProfileFile,
   serialize: serializeAutomateProfiles,
   fileName: "betterscreenshot-automate-profiles.json",
-  importRef: "importFile",
+  pickFile: () => importFile.value?.click(),
   capture: captureAutomate,
   apply: applyAutomate,
 });
