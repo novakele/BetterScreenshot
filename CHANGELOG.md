@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0]
+
+- **Records**: when a response body is JSON with a large array — a GraphQL query returning hundreds of records, say — screenshot only a slice of it. A **Records** panel appears with the detected array (the largest by default, with a dropdown to pick another) and a from–to range; the records outside the range collapse to a grey `… N more records …` marker, while the surrounding JSON and the kept records stay intact, byte for byte. Reads best with **Pretty** on.
+
 ## [0.3.0]
 
 - **Labels on annotations**: select a box and a **Label** field appears; the caption is drawn on a chip at the box's top-left, in the box's colour, so a report can say *what* each box marks — for example a forged `alg:none` token. Like the boxes themselves, labels are not saved and clear when the image reflows.

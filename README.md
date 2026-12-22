@@ -12,6 +12,7 @@ Report-ready images of an HTTP request and its response, for [Caido](https://cai
 - [Parts: show, shorten, redact or hide anything](#parts-show-shorten-redact-or-hide-anything)
 - [Secrets are redacted](#secrets-are-redacted)
 - [Pretty: readable bodies](#pretty-readable-bodies)
+- [Records: slice a long JSON array](#records-slice-a-long-json-array)
 - [Layout, colours and printing](#layout-colours-and-printing)
 - [Checklist before you share an image](#checklist-before-you-share-an-image)
 - [Something is not working](#something-is-not-working)
@@ -182,6 +183,16 @@ Servers often send JSON and HTML on one long line. **Pretty** is on by default a
 There is one switch for the request and one for the response, so you can show a formatted request next to the raw response, or the other way around.
 
 Only white space changes: numbers, escapes and the order of keys stay exactly as sent. A grey `[body formatted]` note tells readers the layout is not byte-for-byte what crossed the wire, and line numbers count the formatted lines. Focus, Parts, Redact and Trim work on the formatted text, so a long ViewState is still shortened and a password still redacted. If a body says it is JSON but is not valid, it stays raw with the note `[not formatted: invalid JSON]`.
+
+## Records: slice a long JSON array
+
+When a response body is JSON holding a large array — think a GraphQL query that returns hundreds of records — the **Records** panel lets you screenshot just the part that matters.
+
+- BetterScreenshot finds the arrays in the body and picks the largest; use the **Array** dropdown to choose another.
+- Set the **from–to** range of records to keep. The records outside it collapse to a grey `… N more records …` marker, and the surrounding JSON — and the kept records, byte for byte — stay intact.
+- It reads best with **Pretty** on (the default), so each record sits on its own lines.
+
+The panel only appears when the response body is JSON with an array.
 
 ## Layout, colours and printing
 

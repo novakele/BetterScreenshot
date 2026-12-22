@@ -8,7 +8,7 @@ export default defineConfig({
   name: "BetterScreenshot",
   description:
     "Report-ready images of a request and its response: right-click any request, trim the noise, wrap at 120 columns, copy or save.",
-  version: "0.3.0",
+  version: "0.4.0",
   author: {
     name: "novakele",
     email: "novakele@pm.me",
