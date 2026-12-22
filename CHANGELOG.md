@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.0]
+
+- **Standalone text labels**: the Annotate panel gains a **Box / Text** tool switch. With **Text**, click the preview to drop a label on its own — move it, colour it and caption it like a box, but with no rectangle — for pointing at a spot without boxing it. Box labels still work, and like the boxes themselves, labels are not saved and clear when the image reflows.
+
 ## [0.4.0]
 
 - **Records**: when a response body is JSON with a large array — a GraphQL query returning hundreds of records, say — screenshot only a slice of it. A **Records** panel appears with the detected array (the largest by default, with a dropdown to pick another) and a from–to range; the records outside the range collapse to a grey `… N more records …` marker, while the surrounding JSON and the kept records stay intact, byte for byte. Reads best with **Pretty** on.

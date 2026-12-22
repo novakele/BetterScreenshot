@@ -63,7 +63,7 @@ The settings are on the left, in four groups. The preview on the right **is** th
 | 12 | **Theme**: Dark, Light | Caido's dark colours, or dark text on white, which saves ink when printing |
 | 13 | **Frame**: Off, On | A window frame and a margin around the image. Turn it off if your report adds its own border |
 | | **Annotate** | |
-| 14 | **Annotate**: Off, On | Draw boxes on the preview to mark evidence; move, resize and delete them. [More](#annotate-box-what-matters) |
+| 14 | **Annotate**: Off, On | Draw boxes or drop text labels on the preview to mark evidence; move, resize and delete them. [More](#annotate-box-what-matters) |
 | | **At the bottom** | |
 | 15 | **Copy** | Copies the image, to paste in your report |
 | 16 | **Save** | Saves a PNG file, named after the host, the method and the time |
@@ -112,13 +112,15 @@ A profile holds the window's settings only. What you hide or redact in **Parts**
 
 ## Annotate: box what matters
 
-Turn **Annotate** on and drag on the preview to draw a rectangle around the part that makes the finding — a reflected payload, a telltale header, a token you left in on purpose.
+Turn **Annotate** on and pick a **tool**: **Box** draws a rectangle you drag around the part that makes the finding — a reflected payload, a telltale header, a token you left in on purpose — and **Text** drops a standalone label wherever you click.
 
 ![Drawing a box on the preview, then moving and resizing it](docs/images/annotate.gif)
 
 - Pick a **colour** and a **line width** before you draw.
-- **Click** a box to select it, then **drag it to move** or **drag a handle to resize** it. **Delete** removes the selected box; **Undo** and **Clear** remove the last one or all of them.
-- With a box selected, a **Label** field appears: type a short caption and it is drawn on a chip at the box's top-left — for calling out *what* the box marks, such as a forged `alg:none` token.
+- **Box**: drag to draw a rectangle. **Click** a box to select it, then **drag it to move** or **drag a handle to resize** it.
+- **Text**: click the preview to drop a standalone label, then type its caption in the **Label** field; **drag it to move**, and give it any colour. Clear its text to remove it.
+- With a box selected, the **Label** field instead captions the box — drawn on a chip at its top-left, for calling out *what* the box marks, such as a forged `alg:none` token.
+- **Delete** removes the selected annotation; **Undo** and **Clear** remove the last one or all of them.
 - The boxes are painted onto the image, so **Copy** and **Save** include them. A box draws *over* the text, it does not hide what is under it: redact a secret in **Parts**, don't just cover it.
 
 Boxes are not saved, and they clear themselves when the image changes shape (a layout, Parts, trim or wrap change), so a box never ends up pointing at the wrong place.
