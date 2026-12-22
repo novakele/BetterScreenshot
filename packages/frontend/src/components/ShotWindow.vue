@@ -592,11 +592,9 @@ const entries = computed(
   () => sessions.value.find((s) => s.id === sessionId.value)?.entries ?? [],
 );
 const payloads = computed(() => payloadCount(rows.value));
-const automateTitle = computed(() => {
-  const s = sessions.value.find((x) => x.id === sessionId.value);
-  const e = entries.value.find((x) => x.id === entryId.value);
-  return ["Automate", s?.name, e?.name].filter(Boolean).join(" · ");
-});
+// Just "Automate" — the session number and attack date add nothing to a report
+// and leak a timestamp into the image (user decision 2026-12-22).
+const automateTitle = "Automate";
 const payloadOn = (i: number) =>
   !(colVisible.value.payloadsOff ?? []).includes(i);
 const togglePayload = (i: number) => {
@@ -683,7 +681,7 @@ const redraw = async () => {
           font,
           scheme: scheme.value,
           colours: colours.value,
-          title: automateTitle.value,
+          title: automateTitle,
         }),
         {
           scheme: scheme.value,

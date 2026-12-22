@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1]
+
+- The Automate screenshot's title is now just **Automate**, without the session number and attack timestamp — a cleaner heading that keeps a date out of the image.
+
 ## [0.2.0]
 
 - **Decode payloads** in the Automate table: each payload is shown as the characters it stands for, so a dirbust's `/admin` reads as `/admin` instead of the `%2fadmin` Caido sent on the wire. On by default; turn it off to show the exact sent value (the encoding is sometimes the finding).
