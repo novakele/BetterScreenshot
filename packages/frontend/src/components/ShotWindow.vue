@@ -411,6 +411,22 @@ const previewImg = useTemplateRef<HTMLImageElement>("previewImg");
 const selected = ref<number>();
 /** The box being dragged — new, moved or resized — shown live over the image. */
 const draft = ref<Rect>();
+// The caption on the selected box. Editing it redraws (annotations is a deep
+// redraw dep) and is transient like the box itself — not saved, not in a profile.
+const selectedLabel = computed(() =>
+  selected.value !== undefined
+    ? (annotations.value[selected.value]?.label ?? "")
+    : "",
+);
+const setLabel = (e: Event) => {
+  const i = selected.value;
+  if (i === undefined) return;
+  const box = annotations.value[i];
+  if (box === undefined) return;
+  const arr = annotations.value.slice();
+  arr[i] = { ...box, label: (e.target as HTMLInputElement).value };
+  annotations.value = arr;
+};
 const gesture = ref<"draw" | "move" | "resize">();
 let grab: { x: number; y: number } | undefined; // pointer at press, image px
 let origin: Rect | undefined; // the box as it was when the drag began
@@ -1584,6 +1600,21 @@ const lineCount = (event: Event) => {
                     {{ w }}
                   </button>
                 </div>
+              </div>
+              <div
+                v-if="selected !== undefined"
+                class="flex items-center justify-between gap-2"
+              >
+                Label
+                <input
+                  type="text"
+                  maxlength="80"
+                  placeholder="none"
+                  class="w-40 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                  data-testid="ann-label"
+                  :value="selectedLabel"
+                  @input="setLabel"
+                />
               </div>
               <div class="flex gap-2">
                 <button

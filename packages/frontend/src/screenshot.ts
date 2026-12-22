@@ -16,6 +16,8 @@ export type Rect = {
   /** A Caido colour token name, such as `fg-danger`; resolved when drawn. */
   colour: string;
   stroke: number;
+  /** An optional short caption drawn on a chip at the box's top-left. */
+  label?: string;
 };
 export type Options = { scheme: Scheme; frame: boolean; annotations?: Rect[] };
 
@@ -591,6 +593,28 @@ export function draw(
       ctx.lineWidth = r.stroke;
       ctx.strokeStyle = colour;
       ctx.stroke();
+      const label = r.label?.trim();
+      if (label !== undefined && label !== "") {
+        const fontPx = 12;
+        const padX = 6;
+        const chipH = fontPx + 8;
+        ctx.font = `600 ${fontPx}px ui-sans-serif, system-ui, sans-serif`;
+        ctx.textBaseline = "middle";
+        const chipW = ctx.measureText(label).width + padX * 2;
+        // Above the box, or just inside its top when there is no room above.
+        const ly = r.y - chipH - 2 < 0 ? r.y + 2 : r.y - chipH - 2;
+        ctx.beginPath();
+        ctx.roundRect(r.x, ly, chipW, chipH, 3);
+        // Pane fill with the box's accent for border and text: the fg-* tokens
+        // are made to read on the surface, so no raw contrast colour is needed.
+        ctx.fillStyle = colors.pane;
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = colour;
+        ctx.stroke();
+        ctx.fillStyle = colour;
+        ctx.fillText(label, r.x + padX, ly + chipH / 2 + 0.5);
+      }
     }
   }
   return canvas;
