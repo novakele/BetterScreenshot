@@ -3,7 +3,14 @@ import { type Exchange, joinMessage, messageFromText } from "shared";
 
 import type { FrontendSDK } from "./types";
 
-export type Loaded = { exchange: Exchange; notes: string[] };
+export type Loaded = {
+  exchange: Exchange;
+  notes: string[];
+  /** The request as typed on screen, when it differs from the one sent
+   * (e.g. unconverted Tagvertor tags): lets the window show it in place of
+   * the sent request. Only set for Replay, where that text is available. */
+  typedRequest?: string;
+};
 
 /** The request Replay shows, and the ID of the last one it sent. */
 async function replayEntry(sdk: FrontendSDK) {
@@ -39,16 +46,16 @@ async function stored(
   const exchange = await sdk.backend.getExchange(id);
   if (!exchange) return undefined;
   const notes: string[] = [];
-  if (
+  const edited =
     onScreen !== undefined &&
     exchange.request.note === undefined &&
-    !sameText(joinMessage(exchange.request), onScreen)
-  )
+    !sameText(joinMessage(exchange.request), onScreen);
+  if (edited)
     notes.push(
       "The request was edited after it was sent. This shows it as sent, to match the response.",
     );
   if (!exchange.response) notes.push("There is no response for this request.");
-  return { exchange, notes };
+  return { exchange, notes, typedRequest: edited ? onScreen : undefined };
 }
 
 /** Find what to show from where the user clicked. */

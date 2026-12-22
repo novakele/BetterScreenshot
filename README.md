@@ -34,7 +34,7 @@ This is the saved image. Secrets are redacted, headers that rarely matter are hi
 
 ![A login request and its 302 response, with line numbers, colours, redacted session cookies and a shortened ViewState](docs/images/example.png)
 
-In Replay, the image shows the request **as it was sent**, so that it matches its response. If you edited the request after sending it, the window says so: send it again to capture your edits.
+In Replay, the image shows the request **as it was sent**, so that it matches its response. When what is on screen differs from what was sent — because you edited it after sending, or Tagvertor converted your tags on the way out — the **Show** panel adds a **Request** switch: **Sent** (the default) matches the response, and **As typed** shows the request as it stands in the editor, tags and all. The response is the same either way.
 
 ## The Screenshot window
 

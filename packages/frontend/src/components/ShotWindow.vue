@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Button from "primevue/button";
-import type { Exchange } from "shared";
+import { type Exchange, messageFromText } from "shared";
 import {
   computed,
   nextTick,
@@ -80,11 +80,15 @@ const {
   sdk,
   exchange,
   notes,
+  typedRequest = undefined,
   automate = false,
 } = defineProps<{
   sdk: FrontendSDK;
   exchange: Exchange;
   notes: string[];
+  /** The request as typed on screen (Replay), when it differs from the one
+   * sent; enables the Sent / As typed switch. Undefined hides it. */
+  typedRequest?: string;
   /** Automate mode: draw a results table instead of the request/response. */
   automate?: boolean;
 }>();
@@ -116,6 +120,8 @@ type Stored = {
   /** Show the response round-trip time under the response pane title. */
   showTime?: boolean;
   frame?: boolean;
+  /** Show the request as typed on screen, not as sent (Replay only). */
+  asTyped?: boolean;
   /** The Image section of the settings is open. */
   imageOpen?: boolean;
   /** Saved presets of the settings above; read defensively. */
@@ -181,6 +187,14 @@ const activeRecords = computed(() =>
 );
 const showSize = ref(stored.showSize ?? false);
 const showTime = ref(stored.showTime ?? false);
+// Default off, so the shown request matches the response; the "edited after
+// sent" note explains why. Only reachable when `typedRequest` is set (Replay).
+const asTyped = ref(stored.asTyped ?? false);
+const requestMsg = computed(() =>
+  asTyped.value && typedRequest !== undefined
+    ? messageFromText(typedRequest)
+    : exchange.request,
+);
 const imageOpen = ref(stored.imageOpen ?? false);
 // Always starts like Caido, so a choice made for one report is not kept.
 const scheme = ref<Scheme>(caidoScheme());
@@ -266,6 +280,10 @@ const BODIES = [
   { id: false, label: "Raw" },
   { id: true, label: "Pretty" },
 ] as const;
+const SOURCES = [
+  { id: false, label: "Sent" },
+  { id: true, label: "As typed" },
+] as const;
 const ON_OFF = [
   { id: false, label: "Off" },
   { id: true, label: "On" },
@@ -299,7 +317,7 @@ const rendered = computed(() => {
     parts.push({
       part: "request",
       title: "Request",
-      result: render(exchange.request, "request", {
+      result: render(requestMsg.value, "request", {
         ...options,
         pretty: prettyRequest.value,
       }),
@@ -620,6 +638,7 @@ watch(
     recordsTo,
     showSize,
     showTime,
+    asTyped,
     frame,
     imageOpen,
     profiles,
@@ -645,6 +664,7 @@ watch(
       recordsTo: recordsTo.value,
       showSize: showSize.value,
       showTime: showTime.value,
+      asTyped: asTyped.value,
       frame: frame.value,
       imageOpen: imageOpen.value,
       profiles: profiles.value,
@@ -1478,6 +1498,19 @@ const lineCount = (event: Event) => {
                 label="Pane size"
                 :options="SIZES"
                 testid="match"
+              />
+            </div>
+            <div
+              v-if="typedRequest !== undefined"
+              class="flex items-center justify-between gap-2"
+              title="As typed: show the request as it is on screen (with any unconverted tags), not as it was sent. The response is unchanged"
+            >
+              Request
+              <Switch
+                v-model="asTyped"
+                label="Request source"
+                :options="SOURCES"
+                testid="request-source"
               />
             </div>
           </section>

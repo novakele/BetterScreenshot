@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.0]
+
+- **Request: Sent / As typed** — in **Replay**, when the request on screen differs from the one that was sent (for example Tagvertor tags that were converted on the way out), a **Request** switch appears in the **Show** panel. **Sent** (the default) shows the request as it went on the wire, to match the response; **As typed** shows it as it stands in the editor, tags and all. The response is unchanged either way.
+- Also includes the 0.5.2 fix below (standalone text-label selection outline), which was not released on its own.
+
 ## [0.5.2]
 
 - Fixed: a selected standalone text label's dashed outline in the preview ran past the label chip (a transparent overshoot) for most captions. It now measures the real chip width, so it hugs the label. The saved or copied image was never affected.
