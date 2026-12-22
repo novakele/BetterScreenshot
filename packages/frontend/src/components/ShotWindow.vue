@@ -688,7 +688,13 @@ const redraw = async () => {
           truncateAt: truncateAt.value,
           colours: colours.value,
           ...(showSummary.value
-            ? { summary: summaryLine(total.value, tallyStatuses(rows.value)) }
+            ? {
+                summary: summaryLine(
+                  total.value,
+                  rows.value.length,
+                  tallyStatuses(rows.value),
+                ),
+              }
             : {}),
         },
       );

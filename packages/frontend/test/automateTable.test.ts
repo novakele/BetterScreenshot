@@ -98,11 +98,22 @@ describe("tallyStatuses & summaryLine", () => {
       { label: "error", n: 1 },
     ]);
   });
-  it("formats the summary", () => {
-    expect(summaryLine(240, [{ label: "200", n: 1 }, { label: "401", n: 239 }])).toBe(
-      "240 requests · 1× 200 · 239× 401",
-    );
-    expect(summaryLine(1, [])).toBe("1 request");
+  it("formats the summary, with the whole-run breakdown when all is shown", () => {
+    expect(
+      summaryLine(240, 240, [
+        { label: "200", n: 1 },
+        { label: "401", n: 239 },
+      ]),
+    ).toBe("240 requests · 1× 200 · 239× 401");
+    expect(summaryLine(1, 1, [])).toBe("1 request");
+  });
+  it("labels how many rows are shown when it is a sub-range", () => {
+    expect(
+      summaryLine(240, 6, [
+        { label: "200", n: 1 },
+        { label: "401", n: 5 },
+      ]),
+    ).toBe("240 requests · showing 6 · 1× 200 · 5× 401");
   });
 });
 

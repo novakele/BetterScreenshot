@@ -154,11 +154,19 @@ function cellOf(
 const cellWidth = (c: Cell): number => c.text.length + (c.marker?.length ?? 0);
 
 /** A "N× label" tally line, e.g. "240 requests · 1× 200 · 239× 401". */
+/**
+ * The footer: the whole-run total, "showing N" when fewer rows are drawn than
+ * the run holds, then a per-status breakdown of the shown rows. The breakdown
+ * is of the shown rows, so it only equals the run's own counts when all of it
+ * is shown — hence the "showing N" label when it is not.
+ */
 export function summaryLine(
   total: number,
+  shown: number,
   counts: { label: string; n: number }[],
 ): string {
-  const head = `${total} request${total === 1 ? "" : "s"}`;
+  let head = `${total} request${total === 1 ? "" : "s"}`;
+  if (shown < total) head += ` · showing ${shown}`;
   return head + counts.map((c) => ` · ${c.n}× ${c.label}`).join("");
 }
 
