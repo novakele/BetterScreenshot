@@ -163,6 +163,22 @@ describe("hitBox", () => {
     expect(boxAt([hitBox(t)], 5, 5)).toBe(0); // inside the chip
     expect(boxAt([hitBox(t)], 500, 5)).toBe(-1); // past the chip
   });
+  it("picks the later annotation when a box and a label overlap", () => {
+    const b = { kind: "box" as const, x: 0, y: 0, w: 100, h: 100, colour: "fg-danger", stroke: 3 };
+    const t = { kind: "text" as const, x: 10, y: 10, colour: "fg-info", text: "Hi" };
+    // Both cover (15, 15); the topmost is the one drawn last, so order decides.
+    expect(boxAt([b, t].map(hitBox), 15, 15)).toBe(1); // label on top
+    expect(boxAt([t, b].map(hitBox), 15, 15)).toBe(1); // box on top
+  });
+});
+
+describe("moving a text label", () => {
+  it("moves its chip and clamps the whole chip in-bounds", () => {
+    const hb = hitBox({ kind: "text", x: 10, y: 10, colour: "fg-info", text: "Hi" });
+    expect(moveBox(hb, 5, 5, 1000, 1000)).toMatchObject({ x: 15, y: 15 });
+    const clamped = moveBox(hb, 10_000, 10_000, 100, 50);
+    expect(clamped).toMatchObject({ x: 100 - hb.w, y: 50 - hb.h });
+  });
 });
 
 describe("handleCursor", () => {

@@ -858,6 +858,16 @@ watch([annotate, choosing], ([on, inParts]) => {
     selected.value = undefined;
   }
 });
+// A text label with no text draws nothing and has a zero-width hit-box, so once
+// deselected it can't be clicked again. Drop such an orphan when the selection
+// leaves it (keep it while selected, so the field can still be typed into).
+watch(selected, (now) => {
+  if (now !== undefined) return;
+  const kept = annotations.value.filter(
+    (a) => !(a.kind === "text" && a.text.trim() === ""),
+  );
+  if (kept.length !== annotations.value.length) annotations.value = kept;
+});
 
 /** A pointer event in the image's own pixels, or undefined if it can't map. */
 const atImage = (e: PointerEvent) => {
