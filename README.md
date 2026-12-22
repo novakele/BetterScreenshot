@@ -188,13 +188,13 @@ Only white space changes: numbers, escapes and the order of keys stay exactly as
 
 ## Records: slice a long JSON array
 
-When a response body is JSON holding a large array — think a GraphQL query that returns hundreds of records — the **Records** panel lets you screenshot just the part that matters.
+When a response body is JSON holding a large array — think a GraphQL query that returns hundreds of records — the **Records** controls in the **Parts** panel let you screenshot just the part that matters.
 
-- BetterScreenshot finds the arrays in the body and picks the largest; use the **Array** dropdown to choose another.
-- Set the **from–to** range of records to keep. The records outside it collapse to a grey `… N more records …` marker, and the surrounding JSON — and the kept records, byte for byte — stay intact.
+- Open **Parts…**. BetterScreenshot lists every JSON array it finds in the body, largest first.
+- Turn on the arrays you want to slice, and for each set a **from–to** window of records to keep. Press **Add window** to keep a second stretch (say records 1–3 and 50–52). Every dropped run collapses to a grey `[+N records]` marker, and the surrounding JSON — and the kept records, byte for byte — stay intact.
 - It reads best with **Pretty** on (the default), so each record sits on its own lines.
 
-The panel only appears when the response body is JSON with an array.
+The Records controls only appear when the response body is JSON with an array.
 
 ## Layout, colours and printing
 

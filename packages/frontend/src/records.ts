@@ -187,69 +187,70 @@ const breaks = (text: string): number => (text.match(/\n/g) ?? []).length;
 const clamp = (n: number, lo: number, hi: number): number =>
   Math.min(Math.max(Math.round(n), lo), hi);
 const marker = (n: number): string =>
-  `… ${n.toLocaleString("en-US")} more record${n === 1 ? "" : "s"} …`;
+  `[+${n.toLocaleString("en-US")} record${n === 1 ? "" : "s"}]`;
+
+/** 1-based inclusive window of records to keep. */
+export type RecordRange = { from: number; to: number };
+/** One sliced array (document-order `index`) and the windows to keep of it. */
+export type RecordSlice = { index: number; ranges: RecordRange[] };
 
 /**
- * Slice the array at document-order `index` in `text` to the 1-based range
- * `from..to` (clamped to the array, reversed is swapped), collapsing the
- * dropped runs before and after into one grey marker each. Returns pieces:
- * kept text is verbatim substrings of `text`, so values are untouched; each
- * marker carries the original line count it stands for. The surrounding JSON
- * is kept intact. On a missing index or empty array the text is unchanged.
+ * Slice one or more JSON arrays in `text`, each to a union of 1-based windows
+ * (clamped to its length, reversed windows swapped), collapsing every dropped
+ * run of records into a grey marker. Returns pieces: kept text is verbatim
+ * substrings of `text`, so values are untouched; each marker carries the
+ * original line count it stands for. The surrounding JSON — and every array
+ * not named — is kept intact. A dropped run that falls inside another dropped
+ * run (a sliced array nested in a collapsed record of an outer one) is
+ * swallowed by it. On no effective drop the text is returned unchanged.
  */
-export function subsetRecords(
-  text: string,
-  index: number,
-  from: number,
-  to: number,
-): Piece[] {
-  const span = scanArraySpans(text)[index];
-  if (!span || span.length === 0) return [{ text, marker: false }];
-  const n = span.length;
-  const els = span.elements;
-  let lo = clamp(from, 1, n);
-  let hi = clamp(to, 1, n);
-  if (lo > hi) [lo, hi] = [hi, lo];
-  const A = span.open + 1; // just after '['
-  const first = els[lo - 1];
-  const last = els[hi - 1];
-  if (!first || !last) return [{ text, marker: false }];
-
-  const firstEl = els[0];
-  const lastEl = els[n - 1];
-  const before = els[lo - 2]; // last omitted-before element
-  const afterFirst = els[hi]; // first omitted-after element
-  if (!firstEl || !lastEl) return [{ text, marker: false }];
-
+export function subsetRecords(text: string, slices: RecordSlice[]): Piece[] {
+  const spans = scanArraySpans(text);
+  // Each maximal run of dropped records becomes one collapse span over the
+  // records' own text (not the separators around them, which stay verbatim).
+  const drops: { start: number; end: number; count: number }[] = [];
+  for (const { index, ranges } of slices) {
+    const span = spans[index];
+    if (!span || span.length === 0 || ranges.length === 0) continue;
+    const n = span.length;
+    const els = span.elements;
+    const kept = new Array<boolean>(n).fill(false);
+    for (const r of ranges) {
+      let lo = clamp(r.from, 1, n);
+      let hi = clamp(r.to, 1, n);
+      if (lo > hi) [lo, hi] = [hi, lo];
+      for (let k = lo; k <= hi; k++) kept[k - 1] = true;
+    }
+    for (let i = 0; i < n;) {
+      if (kept[i] === true) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j + 1 < n && kept[j + 1] !== true) j++;
+      const a = els[i];
+      const b = els[j];
+      if (a && b) drops.push({ start: a.start, end: b.end, count: j - i + 1 });
+      i = j + 1;
+    }
+  }
+  if (drops.length === 0) return [{ text, marker: false }];
+  // Widest-first at each start, then skip any span swallowed by the one before
+  // it (a nested sliced array inside a collapsed record).
+  drops.sort((x, y) => x.start - y.start || y.end - x.end);
   const out: Piece[] = [];
-  const push = (t: string, mark = false, lines?: number) => {
-    if (t === "" && lines === undefined) return;
-    out.push(
-      lines === undefined
-        ? { text: t, marker: mark }
-        : { text: t, marker: mark, lines },
-    );
-  };
-  push(text.slice(0, A)); // "...["
-  if (lo > 1 && before) {
-    push(text.slice(A, firstEl.start)); // newline + indent before the array
-    push(marker(lo - 1), true, breaks(text.slice(firstEl.start, before.end)));
-    push(text.slice(before.end, first.start)); // ",\n  " on to the kept run
-  } else {
-    push(text.slice(A, first.start)); // indent before the first kept element
+  let pos = 0;
+  for (const d of drops) {
+    if (d.start < pos) continue;
+    if (pos < d.start)
+      out.push({ text: text.slice(pos, d.start), marker: false });
+    out.push({
+      text: marker(d.count),
+      marker: true,
+      lines: breaks(text.slice(d.start, d.end)),
+    });
+    pos = d.end;
   }
-  push(text.slice(first.start, last.end)); // kept elements, verbatim
-  if (hi < n && afterFirst) {
-    push(text.slice(last.end, afterFirst.start)); // ",\n  "
-    push(
-      marker(n - hi),
-      true,
-      breaks(text.slice(afterFirst.start, lastEl.end)),
-    );
-    push(text.slice(lastEl.end, span.close)); // "\n" before ']'
-  } else {
-    push(text.slice(last.end, span.close)); // whitespace before ']'
-  }
-  push(text.slice(span.close)); // "]..."
+  if (pos < text.length) out.push({ text: text.slice(pos), marker: false });
   return out;
 }

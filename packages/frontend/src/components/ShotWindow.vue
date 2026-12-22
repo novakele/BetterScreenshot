@@ -51,7 +51,12 @@ import {
   type ProfileSettings,
   serializeProfiles,
 } from "@/profiles";
-import { detectArrays, type DetectedArray } from "@/records";
+import {
+  detectArrays,
+  type DetectedArray,
+  type RecordRange,
+  type RecordSlice,
+} from "@/records";
 import {
   type Annotation,
   boxAt,
@@ -111,7 +116,9 @@ type Stored = {
   colours?: boolean;
   prettyRequest?: boolean;
   prettyResponse?: boolean;
-  /** Records subset of a JSON array in the response: chosen array and range. */
+  /** Records subset: chosen arrays in the response and the windows to keep. */
+  records?: RecordSlice[];
+  /** Pre-0.7.0 single-array selection, migrated on open. */
   recordsIndex?: number;
   recordsFrom?: number;
   recordsTo?: number;
@@ -159,32 +166,89 @@ const numbers = ref(stored.numbers ?? true);
 const colours = ref(stored.colours ?? true);
 const prettyRequest = ref(stored.prettyRequest ?? true);
 const prettyResponse = ref(stored.prettyResponse ?? true);
-// Records subset (response body only). Persisted like the display settings
-// above, but deliberately not part of a profile (v1).
-const recordsIndex = ref<number | undefined>(stored.recordsIndex);
-const recordsFrom = ref(stored.recordsFrom ?? 1);
-const recordsTo = ref(stored.recordsTo ?? 20);
 /** Arrays in the response body, largest first; empty hides the section. */
 const detectedArrays = computed<DetectedArray[]>(() =>
   automate || !exchange.response ? [] : detectArrays(exchange.response.body),
 );
-/** The chosen array, or the largest when the stored one is gone. */
-const selectedArray = computed<DetectedArray | undefined>(
-  () =>
-    detectedArrays.value.find((a) => a.index === recordsIndex.value) ??
-    detectedArrays.value[0],
-);
-/** Cap the range inputs at the chosen array's length. */
-const recordsMax = computed(() => selectedArray.value?.length ?? 1);
-const activeRecords = computed(() =>
-  selectedArray.value === undefined
-    ? undefined
-    : {
-        index: selectedArray.value.index,
-        from: recordsFrom.value,
-        to: recordsTo.value,
-      },
-);
+// Records subset (response body only). Several arrays, each a union of 1-based
+// windows. Persisted like the display settings above, but never in a profile.
+const newRange = () => ({ from: 1, to: 20 });
+const initSlices = (): RecordSlice[] => {
+  if (Array.isArray(stored.records))
+    return stored.records
+      .filter(
+        (s): s is RecordSlice =>
+          typeof s?.index === "number" && Array.isArray(s.ranges),
+      )
+      .map((s) => ({
+        index: s.index,
+        ranges: s.ranges
+          .filter(
+            (r) => typeof r?.from === "number" && typeof r.to === "number",
+          )
+          .map((r) => ({ from: r.from, to: r.to })),
+      }))
+      .filter((s) => s.ranges.length > 0);
+  // Migrate the pre-0.7.0 single selection.
+  if (
+    stored.recordsIndex !== undefined ||
+    stored.recordsFrom !== undefined ||
+    stored.recordsTo !== undefined
+  ) {
+    const index = stored.recordsIndex ?? detectedArrays.value[0]?.index;
+    return index === undefined
+      ? []
+      : [
+          {
+            index,
+            ranges: [
+              { from: stored.recordsFrom ?? 1, to: stored.recordsTo ?? 20 },
+            ],
+          },
+        ];
+  }
+  // Fresh: slice the largest array by default, as earlier versions did.
+  const largest = detectedArrays.value[0];
+  return largest ? [{ index: largest.index, ranges: [newRange()] }] : [];
+};
+const slices = ref<RecordSlice[]>(initSlices());
+const sliceOf = (index: number) => slices.value.find((s) => s.index === index);
+/** The chosen array's length, to cap its range inputs. */
+const arrayLength = (index: number) =>
+  detectedArrays.value.find((a) => a.index === index)?.length ?? 1;
+// Replace the array on every change: the persistence watch tracks `slices` by
+// reference, so an in-place mutation would not be saved.
+const mapRanges = (
+  index: number,
+  f: (ranges: RecordRange[]) => RecordRange[],
+) =>
+  (slices.value = slices.value.flatMap((s) => {
+    if (s.index !== index) return [s];
+    const ranges = f(s.ranges);
+    return ranges.length > 0 ? [{ index, ranges }] : [];
+  }));
+const toggleSlice = (index: number, on: boolean) => {
+  if (!on) slices.value = slices.value.filter((s) => s.index !== index);
+  else if (!sliceOf(index))
+    slices.value = [...slices.value, { index, ranges: [newRange()] }];
+};
+const addRange = (index: number) =>
+  mapRanges(index, (ranges) => [...ranges, newRange()]);
+const removeRange = (index: number, ri: number) =>
+  mapRanges(index, (ranges) => ranges.filter((_, i) => i !== ri));
+const setRange = (index: number, ri: number, key: "from" | "to", v: number) =>
+  mapRanges(index, (ranges) =>
+    ranges.map((r, i) => (i === ri ? { ...r, [key]: v } : r)),
+  );
+/** Only arrays still in the body, with at least one window. */
+const activeRecords = computed<RecordSlice[] | undefined>(() => {
+  const live = slices.value.filter(
+    (s) =>
+      s.ranges.length > 0 &&
+      detectedArrays.value.some((a) => a.index === s.index),
+  );
+  return live.length > 0 ? live : undefined;
+});
 const showSize = ref(stored.showSize ?? false);
 const showTime = ref(stored.showTime ?? false);
 // Default off, so the shown request matches the response; the "edited after
@@ -633,9 +697,7 @@ watch(
     colours,
     prettyRequest,
     prettyResponse,
-    recordsIndex,
-    recordsFrom,
-    recordsTo,
+    slices,
     showSize,
     showTime,
     asTyped,
@@ -659,9 +721,7 @@ watch(
       colours: colours.value,
       prettyRequest: prettyRequest.value,
       prettyResponse: prettyResponse.value,
-      recordsIndex: recordsIndex.value,
-      recordsFrom: recordsFrom.value,
-      recordsTo: recordsTo.value,
+      records: slices.value,
       showSize: showSize.value,
       showTime: showTime.value,
       asTyped: asTyped.value,
@@ -1562,60 +1622,6 @@ const lineCount = (event: Event) => {
             </label>
           </section>
 
-          <section
-            v-if="!automate && detectedArrays.length > 0"
-            class="flex flex-col gap-2"
-            title="Show only a slice of a large JSON array in the response; the rest collapse to a grey marker"
-            data-testid="records"
-          >
-            <h2 class="text-caption font-bold uppercase text-fg-muted">
-              Records
-            </h2>
-            <label class="flex flex-col gap-1">
-              Array
-              <select
-                v-model="recordsIndex"
-                class="px-2 py-1 rounded bg-surface-subtle border border-line-subtle"
-                data-testid="records-array"
-              >
-                <option
-                  v-for="a in detectedArrays"
-                  :key="a.index"
-                  :value="a.index"
-                >
-                  {{ a.path }} ({{ a.length }})
-                </option>
-              </select>
-            </label>
-            <div
-              class="flex items-center justify-between gap-2"
-              title="The records to show, by position in the array (1 is the first)"
-            >
-              Records
-              <span class="flex items-center gap-1">
-                <input
-                  type="number"
-                  min="1"
-                  :max="recordsMax"
-                  class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
-                  :value="recordsFrom"
-                  data-testid="records-from"
-                  @change="recordsFrom = number($event, 1, recordsMax)"
-                />
-                to
-                <input
-                  type="number"
-                  min="1"
-                  :max="recordsMax"
-                  class="w-16 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
-                  :value="recordsTo"
-                  data-testid="records-to"
-                  @change="recordsTo = number($event, 1, recordsMax)"
-                />
-              </span>
-            </div>
-          </section>
-
           <section v-if="!automate" class="flex flex-col gap-2">
             <h2 class="text-caption font-bold uppercase text-fg-muted">
               Hide and redact
@@ -1887,6 +1893,95 @@ const lineCount = (event: Event) => {
                 :options="ON_OFF"
                 testid="time"
               />
+            </div>
+          </div>
+          <div
+            v-if="detectedArrays.length > 0"
+            class="flex flex-col gap-2 max-h-56 overflow-auto"
+            data-testid="records"
+          >
+            <strong class="text-caption text-fg-muted">Records</strong>
+            <span class="text-caption text-fg-muted">
+              Show only chosen records of a long JSON array in the response; the
+              rest collapse to a grey marker. Add windows to keep more than one
+              stretch.
+            </span>
+            <div
+              v-for="a in detectedArrays"
+              :key="a.index"
+              class="flex flex-col gap-1"
+              :data-testid="`records-array-${a.index}`"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate font-mono" :title="a.path"
+                  >{{ a.path }} ({{ a.length }})</span
+                >
+                <Switch
+                  :model-value="sliceOf(a.index) !== undefined"
+                  :label="`Slice ${a.path}`"
+                  :options="ON_OFF"
+                  :testid="`records-on-${a.index}`"
+                  @update:model-value="toggleSlice(a.index, $event)"
+                />
+              </div>
+              <div
+                v-for="(r, ri) in sliceOf(a.index)?.ranges ?? []"
+                :key="ri"
+                class="flex items-center gap-1 pl-2"
+                title="The records to keep, by position in the array (1 is the first)"
+              >
+                <input
+                  type="number"
+                  min="1"
+                  :max="arrayLength(a.index)"
+                  class="w-14 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                  :value="r.from"
+                  :data-testid="`records-from-${a.index}-${ri}`"
+                  @change="
+                    setRange(
+                      a.index,
+                      ri,
+                      'from',
+                      number($event, 1, arrayLength(a.index)),
+                    )
+                  "
+                />
+                to
+                <input
+                  type="number"
+                  min="1"
+                  :max="arrayLength(a.index)"
+                  class="w-14 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
+                  :value="r.to"
+                  :data-testid="`records-to-${a.index}-${ri}`"
+                  @change="
+                    setRange(
+                      a.index,
+                      ri,
+                      'to',
+                      number($event, 1, arrayLength(a.index)),
+                    )
+                  "
+                />
+                <button
+                  type="button"
+                  class="ml-auto px-1 cursor-pointer text-fg-muted hover:text-fg-secondary"
+                  title="Remove this window"
+                  :data-testid="`records-remove-${a.index}-${ri}`"
+                  @click="removeRange(a.index, ri)"
+                >
+                  <i class="fas fa-xmark"></i>
+                </button>
+              </div>
+              <button
+                v-if="sliceOf(a.index) !== undefined"
+                type="button"
+                class="self-start pl-2 underline cursor-pointer text-fg-muted"
+                :data-testid="`records-add-${a.index}`"
+                @click="addRange(a.index)"
+              >
+                Add window
+              </button>
             </div>
           </div>
           <input

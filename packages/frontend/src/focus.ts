@@ -1,7 +1,7 @@
 import type { Message } from "shared";
 
 import { prettify } from "./pretty";
-import { jsonValueEnd, subsetRecords } from "./records";
+import { jsonValueEnd, type RecordSlice, subsetRecords } from "./records";
 
 import type { Role } from "@/highlight";
 
@@ -46,10 +46,10 @@ export type Options = {
   /** Format the body: JSON indented, HTML and XML one tag per line. */
   pretty?: boolean;
   /**
-   * Show only a slice of a JSON array in the response body: the array's path
-   * and a 1-based from–to record range. Applies to the response only.
+   * Show only slices of JSON arrays in the response body: for each chosen
+   * array (by document-order index) the 1-based windows to keep. Response only.
    */
-  records?: { index: number; from: number; to: number };
+  records?: RecordSlice[];
 };
 export type Rendered = { pieces: Piece[]; choices: Choice[] };
 
@@ -540,9 +540,8 @@ export function render(
   // kept elements (eachPlain leaves the slice markers untouched).
   let pieces =
     part === "response" && records
-      ? eachPlain(
-          subsetRecords(body, records.index, records.from, records.to),
-          (t) => applyParams(t, paramMode),
+      ? eachPlain(subsetRecords(body, records), (t) =>
+          applyParams(t, paramMode),
         )
       : applyParams(body, paramMode);
   if (focus) pieces = eachPlain(pieces, shortenLong);

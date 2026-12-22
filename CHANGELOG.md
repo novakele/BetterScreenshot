@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0]
+
+- **Records moved into Parts** — the Records controls now live in the **Parts** panel (next to Response summary), beside the other response controls, instead of their own section in the settings list.
+- **Several arrays, several windows** — slice more than one JSON array in a response at once, and keep more than one stretch of each. Turn on any detected array, set a **from–to** window, and press **Add window** for another. Each dropped run collapses to its own marker.
+- **New marker** — the collapsed run now reads `[+N records]` (for example `[+128 records]`) instead of `… N more records …`.
+
 ## [0.6.0]
 
 - **Request: Sent / As typed** — in **Replay**, when the request on screen differs from the one that was sent (for example Tagvertor tags that were converted on the way out), a **Request** switch appears in the **Show** panel. **Sent** (the default) shows the request as it went on the wire, to match the response; **As typed** shows it as it stands in the editor, tags and all. The response is unchanged either way.

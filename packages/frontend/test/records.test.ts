@@ -13,6 +13,11 @@ const markers = (pieces: Piece[]) => pieces.filter((p) => p.marker);
 
 const SCALARS = formatJson("[1,2,3,4,5]"); // one array, index 0
 
+/** One array sliced to a single from–to window (the common case). */
+const one = (index: number, from: number, to: number) => [
+  { index, ranges: [{ from, to }] },
+];
+
 describe("detectArrays", () => {
   it("lists arrays largest first, with index, path and length", () => {
     const body =
@@ -54,31 +59,32 @@ describe("subsetRecords", () => {
     expect(arrays.map((a) => a.path)).toEqual(["a.b", "a.b"]);
     const two = arrays.find((a) => a.length === 2);
     expect(two).toBeDefined();
-    const text = joined(subsetRecords(body, two?.index ?? -1, 1, 1));
+    const text = joined(subsetRecords(body, one(two?.index ?? -1, 1, 1)));
     expect(text).toContain("9"); // the [9,9] array was sliced
     expect(text).toContain("[1,2,3]"); // the other array is left intact
-    expect(markers(subsetRecords(body, two?.index ?? -1, 1, 1))).toHaveLength(1);
+    expect(markers(subsetRecords(body, one(two?.index ?? -1, 1, 1)))).toHaveLength(1);
   });
 
   it("returns the text unchanged when the index is out of range", () => {
-    const pieces = subsetRecords(SCALARS, 5, 1, 3);
+    const pieces = subsetRecords(SCALARS, one(5, 1, 3));
     expect(joined(pieces)).toBe(SCALARS);
     expect(markers(pieces)).toHaveLength(0);
   });
 
+  it("returns the text unchanged for no slices", () => {
+    expect(joined(subsetRecords(SCALARS, []))).toBe(SCALARS);
+  });
+
   it("keeps a whole array (no markers) when the range covers it all", () => {
-    const pieces = subsetRecords(SCALARS, 0, 0, 100); // clamped to 1..5
+    const pieces = subsetRecords(SCALARS, one(0, 0, 100)); // clamped to 1..5
     expect(joined(pieces)).toBe(SCALARS);
     expect(markers(pieces)).toHaveLength(0);
   });
 
   it("collapses a mid-array range into two markers with correct line counts", () => {
-    const pieces = subsetRecords(SCALARS, 0, 3, 3); // keep only record 3
+    const pieces = subsetRecords(SCALARS, one(0, 3, 3)); // keep only record 3
     const ms = markers(pieces);
-    expect(ms.map((m) => m.text)).toEqual([
-      "… 2 more records …",
-      "… 2 more records …",
-    ]);
+    expect(ms.map((m) => m.text)).toEqual(["[+2 records]", "[+2 records]"]);
     // Each marker stands for one extra line (two one-line records joined by a
     // separator that is kept), so lines = 1; and the body's total is conserved.
     expect(ms.every((m) => m.lines === 1)).toBe(true);
@@ -90,35 +96,91 @@ describe("subsetRecords", () => {
   });
 
   it("marks only before or only after at the ends of the array", () => {
-    expect(markers(subsetRecords(SCALARS, 0, 1, 3)).map((m) => m.text)).toEqual([
-      "… 2 more records …",
-    ]);
-    expect(markers(subsetRecords(SCALARS, 0, 3, 5)).map((m) => m.text)).toEqual([
-      "… 2 more records …",
-    ]);
+    expect(markers(subsetRecords(SCALARS, one(0, 1, 3))).map((m) => m.text)).toEqual(
+      ["[+2 records]"],
+    );
+    expect(markers(subsetRecords(SCALARS, one(0, 3, 5))).map((m) => m.text)).toEqual(
+      ["[+2 records]"],
+    );
   });
 
   it("uses the singular for one hidden record", () => {
-    expect(markers(subsetRecords(SCALARS, 0, 2, 5)).map((m) => m.text)).toEqual([
-      "… 1 more record …",
-    ]);
+    expect(markers(subsetRecords(SCALARS, one(0, 2, 5))).map((m) => m.text)).toEqual(
+      ["[+1 record]"],
+    );
   });
 
   it("swaps a reversed range (from > to)", () => {
-    const rev = subsetRecords(SCALARS, 0, 4, 2);
-    const fwd = subsetRecords(SCALARS, 0, 2, 4);
+    const rev = subsetRecords(SCALARS, one(0, 4, 2));
+    const fwd = subsetRecords(SCALARS, one(0, 2, 4));
     expect(joined(rev)).toBe(joined(fwd));
     expect(markers(rev).map((m) => m.text)).toEqual([
-      "… 1 more record …",
-      "… 1 more record …",
+      "[+1 record]",
+      "[+1 record]",
     ]);
+  });
+
+  it("keeps several windows of one array, with a marker in each gap", () => {
+    const body = formatJson("[1,2,3,4,5,6,7,8,9,10]");
+    // keep 1..2 and 5..6: drops 3..4 and 7..10.
+    const pieces = subsetRecords(body, [
+      { index: 0, ranges: [{ from: 1, to: 2 }, { from: 5, to: 6 }] },
+    ]);
+    const text = joined(pieces);
+    expect(markers(pieces).map((m) => m.text)).toEqual([
+      "[+2 records]",
+      "[+4 records]",
+    ]);
+    for (const n of ["1", "2", "5", "6"]) expect(text).toContain(`${n},`);
+    expect(text).not.toMatch(/\b3,/);
+    expect(text).not.toContain("10");
+    expect(accounted(pieces)).toBe(breaks(body));
+  });
+
+  it("merges overlapping windows of one array", () => {
+    const pieces = subsetRecords(SCALARS, [
+      { index: 0, ranges: [{ from: 1, to: 3 }, { from: 2, to: 4 }] },
+    ]); // union is 1..4, so only record 5 drops
+    expect(markers(pieces).map((m) => m.text)).toEqual(["[+1 record]"]);
+  });
+
+  it("slices two sibling arrays independently", () => {
+    const body = formatJson('{"users":[1,2,3],"orders":[9,8,7,6]}');
+    const arrays = detectArrays(body); // users (3) then orders (4), largest first
+    const users = arrays.find((a) => a.path === "users")?.index ?? -1;
+    const orders = arrays.find((a) => a.path === "orders")?.index ?? -1;
+    const pieces = subsetRecords(body, [
+      { index: users, ranges: [{ from: 1, to: 1 }] },
+      { index: orders, ranges: [{ from: 1, to: 2 }] },
+    ]);
+    expect(markers(pieces).map((m) => m.text)).toEqual([
+      "[+2 records]", // users 2,3 dropped (document order: users first)
+      "[+2 records]", // orders 7,6 dropped
+    ]);
+    expect(accounted(pieces)).toBe(breaks(body));
+  });
+
+  it("swallows a sliced nested array inside a collapsed record of its parent", () => {
+    const body = formatJson(
+      '{"rows":[{"cells":[1,2,3]},{"cells":[4,5,6]}]}',
+    );
+    // rows index 0, rows[0].cells index 1, rows[1].cells index 2.
+    // Keep only rows[1], and try to slice rows[0].cells (which is dropped).
+    const pieces = subsetRecords(body, [
+      { index: 0, ranges: [{ from: 2, to: 2 }] },
+      { index: 1, ranges: [{ from: 1, to: 1 }] },
+    ]);
+    // The inner marker is swallowed by the outer one: exactly one marker.
+    expect(markers(pieces).map((m) => m.text)).toEqual(["[+1 record]"]);
+    expect(joined(pieces)).toContain("4"); // the kept row survives whole
+    expect(accounted(pieces)).toBe(breaks(body));
   });
 
   it("preserves big integers and unicode escapes in the kept slice verbatim", () => {
     const body = formatJson(
       '[{"id":1},{"id":12345678901234567890,"name":"caf\\u00e9 \\"x\\""},{"id":3}]',
     );
-    const pieces = subsetRecords(body, 0, 2, 2); // keep the middle record
+    const pieces = subsetRecords(body, one(0, 2, 2)); // keep the middle record
     const text = joined(pieces);
     expect(text).toContain("12345678901234567890");
     expect(text).toContain('caf\\u00e9 \\"x\\"');
@@ -129,13 +191,13 @@ describe("subsetRecords", () => {
     const body = formatJson(
       '{"data":{"edges":[{"n":1},{"n":2},{"n":3},{"n":4}]}}',
     );
-    const pieces = subsetRecords(body, 0, 2, 3); // the sole array is index 0
+    const pieces = subsetRecords(body, one(0, 2, 3)); // the sole array is index 0
     const text = joined(pieces);
     expect(text).toContain('"data"');
     expect(text).toContain('"edges"');
     expect(markers(pieces).map((m) => m.text)).toEqual([
-      "… 1 more record …",
-      "… 1 more record …",
+      "[+1 record]",
+      "[+1 record]",
     ]);
     expect(accounted(pieces)).toBe(breaks(body));
   });
