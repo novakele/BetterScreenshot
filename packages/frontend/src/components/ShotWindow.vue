@@ -54,8 +54,10 @@ import {
 import {
   detectArrays,
   type DetectedArray,
-  type RecordRange,
+  keptToRanges,
+  rangesToKept,
   type RecordSlice,
+  recordSummaries,
 } from "@/records";
 import {
   type Annotation,
@@ -170,8 +172,11 @@ const prettyResponse = ref(stored.prettyResponse ?? true);
 const detectedArrays = computed<DetectedArray[]>(() =>
   automate || !exchange.response ? [] : detectArrays(exchange.response.body),
 );
-// Records subset (response body only). Several arrays, each a union of 1-based
-// windows. Persisted like the display settings above, but never in a profile.
+// Records subset (response body only). Each detected array is sliced to a
+// kept-set the user edits two ways — Preview (drop records in place) or List
+// (tick records by content) — stored as the union of 1-based windows the
+// render pipeline already understands. Persisted like the display settings
+// above, but never in a profile.
 const newRange = () => ({ from: 1, to: 20 });
 const initSlices = (): RecordSlice[] => {
   if (Array.isArray(stored.records))
@@ -213,33 +218,105 @@ const initSlices = (): RecordSlice[] => {
 };
 const slices = ref<RecordSlice[]>(initSlices());
 const sliceOf = (index: number) => slices.value.find((s) => s.index === index);
-/** The chosen array's length, to cap its range inputs. */
 const arrayLength = (index: number) =>
   detectedArrays.value.find((a) => a.index === index)?.length ?? 1;
-// Replace the array on every change: the persistence watch tracks `slices` by
-// reference, so an in-place mutation would not be saved.
-const mapRanges = (
-  index: number,
-  f: (ranges: RecordRange[]) => RecordRange[],
-) =>
-  (slices.value = slices.value.flatMap((s) => {
-    if (s.index !== index) return [s];
-    const ranges = f(s.ranges);
-    return ranges.length > 0 ? [{ index, ranges }] : [];
-  }));
 const toggleSlice = (index: number, on: boolean) => {
   if (!on) slices.value = slices.value.filter((s) => s.index !== index);
   else if (!sliceOf(index))
     slices.value = [...slices.value, { index, ranges: [newRange()] }];
 };
-const addRange = (index: number) =>
-  mapRanges(index, (ranges) => [...ranges, newRange()]);
-const removeRange = (index: number, ri: number) =>
-  mapRanges(index, (ranges) => ranges.filter((_, i) => i !== ri));
-const setRange = (index: number, ri: number, key: "from" | "to", v: number) =>
-  mapRanges(index, (ranges) =>
-    ranges.map((r, i) => (i === ri ? { ...r, [key]: v } : r)),
+// A kept[] per array, derived from its windows; edits compress back to windows.
+// The persistence watch tracks `slices` by reference, so we always replace it.
+const keptOf = (index: number): boolean[] =>
+  rangesToKept(sliceOf(index)?.ranges ?? [], arrayLength(index));
+const setKept = (index: number, kept: boolean[]) => {
+  const ranges = keptToRanges(kept);
+  slices.value = slices.value.flatMap((s) =>
+    s.index !== index ? [s] : ranges.length > 0 ? [{ index, ranges }] : [],
   );
+};
+// Keep at least one record: a report always shows a row, and the window model
+// cannot express "keep none" (an empty slice reads as "keep all").
+const toggleRecord = (index: number, i: number, shift: boolean) => {
+  const kept = keptOf(index);
+  if (shift && recAnchor?.index === index && recAnchor.pos < kept.length) {
+    const lo = Math.min(recAnchor.pos, i);
+    const hi = Math.max(recAnchor.pos, i);
+    const to = kept[i] !== true;
+    for (let k = lo; k <= hi; k++) kept[k] = to;
+  } else kept[i] = kept[i] !== true;
+  recAnchor = { index, pos: i };
+  if (kept.some((k) => k)) setKept(index, kept);
+};
+let recAnchor: { index: number; pos: number } | undefined;
+const restoreRun = (index: number, from: number, to: number) => {
+  const kept = keptOf(index);
+  for (let k = from; k <= to; k++) kept[k] = true;
+  setKept(index, kept);
+};
+const keepAll = (index: number) =>
+  setKept(index, new Array<boolean>(arrayLength(index)).fill(true));
+const keepEnd = (index: number, n: number, last: boolean) => {
+  const len = arrayLength(index);
+  const kept = new Array<boolean>(len).fill(false);
+  for (let c = 0; c < n && c < len; c++) kept[last ? len - 1 - c : c] = true;
+  setKept(index, kept);
+};
+const keptCountOf = (index: number) => keptOf(index).filter((k) => k).length;
+// Each array's records as one-line labels, for the List and Preview views.
+const recordRows = computed<Record<number, string[]>>(() => {
+  if (automate || !exchange.response) return {};
+  const out: Record<number, string[]> = {};
+  for (const { index, summaries } of recordSummaries(exchange.response.body))
+    out[index] = summaries;
+  return out;
+});
+const summariesOf = (index: number): string[] => recordRows.value[index] ?? [];
+const labelOf = (index: number, i: number): string =>
+  summariesOf(index)[i] ?? `record ${i + 1}`;
+// List rows: label + kept state per record, with `kept` read once per array
+// (not once per cell), so a large array stays O(n) to render.
+const listRows = (
+  index: number,
+): { i: number; label: string; kept: boolean }[] => {
+  const kept = keptOf(index);
+  return summariesOf(index).map((label, i) => ({
+    i,
+    label,
+    kept: kept[i] === true,
+  }));
+};
+// Preview rows: each kept record is a row; each maximal dropped run is one
+// marker (click to restore it), mirroring the image's [+N records] note.
+type PreviewRow =
+  | { marker: false; pos: number }
+  | { marker: true; from: number; to: number; count: number };
+const previewRows = (index: number): PreviewRow[] => {
+  const kept = keptOf(index);
+  const rows: PreviewRow[] = [];
+  for (let i = 0; i < kept.length;) {
+    if (kept[i] === true) {
+      rows.push({ marker: false, pos: i });
+      i++;
+    } else {
+      let j = i;
+      while (j + 1 < kept.length && kept[j + 1] !== true) j++;
+      rows.push({ marker: true, from: i, to: j, count: j - i + 1 });
+      i = j + 1;
+    }
+  }
+  return rows;
+};
+// Preview | List, per array (ephemeral UI, not stored).
+const recordView = ref<Record<number, "preview" | "list">>({});
+const viewOf = (index: number): "preview" | "list" =>
+  recordView.value[index] ?? "list";
+const setView = (index: number, v: "preview" | "list") =>
+  (recordView.value = { ...recordView.value, [index]: v });
+const RECORD_VIEWS = [
+  { id: "preview", label: "Preview" },
+  { id: "list", label: "List" },
+] as const;
 /** Only arrays still in the body, with at least one window. */
 const activeRecords = computed<RecordSlice[] | undefined>(() => {
   const live = slices.value.filter(
@@ -1897,19 +1974,19 @@ const lineCount = (event: Event) => {
           </div>
           <div
             v-if="detectedArrays.length > 0"
-            class="flex flex-col gap-2 max-h-56 overflow-auto"
+            class="flex flex-col gap-2 max-h-72 overflow-auto"
             data-testid="records"
           >
             <strong class="text-caption text-fg-muted">Records</strong>
             <span class="text-caption text-fg-muted">
               Show only chosen records of a long JSON array in the response; the
-              rest collapse to a grey marker. Add windows to keep more than one
-              stretch.
+              rest collapse to a grey marker. Drop records in the Preview, or
+              tick them in the List.
             </span>
             <div
               v-for="a in detectedArrays"
               :key="a.index"
-              class="flex flex-col gap-1"
+              class="flex flex-col gap-1.5"
               :data-testid="`records-array-${a.index}`"
             >
               <div class="flex items-center justify-between gap-2">
@@ -1924,64 +2001,120 @@ const lineCount = (event: Event) => {
                   @update:model-value="toggleSlice(a.index, $event)"
                 />
               </div>
-              <div
-                v-for="(r, ri) in sliceOf(a.index)?.ranges ?? []"
-                :key="ri"
-                class="flex items-center gap-1 pl-2"
-                title="The records to keep, by position in the array (1 is the first)"
-              >
-                <input
-                  type="number"
-                  min="1"
-                  :max="arrayLength(a.index)"
-                  class="w-14 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
-                  :value="r.from"
-                  :data-testid="`records-from-${a.index}-${ri}`"
-                  @change="
-                    setRange(
-                      a.index,
-                      ri,
-                      'from',
-                      number($event, 1, arrayLength(a.index)),
-                    )
-                  "
-                />
-                to
-                <input
-                  type="number"
-                  min="1"
-                  :max="arrayLength(a.index)"
-                  class="w-14 px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle"
-                  :value="r.to"
-                  :data-testid="`records-to-${a.index}-${ri}`"
-                  @change="
-                    setRange(
-                      a.index,
-                      ri,
-                      'to',
-                      number($event, 1, arrayLength(a.index)),
-                    )
-                  "
-                />
-                <button
-                  type="button"
-                  class="ml-auto px-1 cursor-pointer text-fg-muted hover:text-fg-secondary"
-                  title="Remove this window"
-                  :data-testid="`records-remove-${a.index}-${ri}`"
-                  @click="removeRange(a.index, ri)"
+              <template v-if="sliceOf(a.index) !== undefined">
+                <div class="flex items-center justify-between gap-2 pl-2">
+                  <Switch
+                    :model-value="viewOf(a.index)"
+                    label="How to choose records"
+                    :options="RECORD_VIEWS"
+                    :testid="`records-view-${a.index}`"
+                    @update:model-value="setView(a.index, $event)"
+                  />
+                  <span
+                    class="text-caption text-fg-muted"
+                    :data-testid="`records-count-${a.index}`"
+                    >{{ keptCountOf(a.index) }} / {{ a.length }}</span
+                  >
+                </div>
+                <div class="flex items-center gap-1 pl-2 flex-wrap">
+                  <button
+                    type="button"
+                    class="px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle text-caption cursor-pointer hover:bg-surface-hover"
+                    title="Keep every record"
+                    :data-testid="`records-all-${a.index}`"
+                    @click="keepAll(a.index)"
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    class="px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle text-caption cursor-pointer hover:bg-surface-hover"
+                    title="Keep only the first five records"
+                    :data-testid="`records-first-${a.index}`"
+                    @click="keepEnd(a.index, 5, false)"
+                  >
+                    First 5
+                  </button>
+                  <button
+                    type="button"
+                    class="px-2 py-0.5 rounded bg-surface-subtle border border-line-subtle text-caption cursor-pointer hover:bg-surface-hover"
+                    title="Keep only the last five records"
+                    :data-testid="`records-last-${a.index}`"
+                    @click="keepEnd(a.index, 5, true)"
+                  >
+                    Last 5
+                  </button>
+                </div>
+                <!-- List: tick records by content -->
+                <div
+                  v-if="viewOf(a.index) === 'list'"
+                  class="flex flex-col max-h-40 overflow-auto rounded border border-line-subtle"
+                  :data-testid="`records-list-${a.index}`"
                 >
-                  <i class="fas fa-xmark"></i>
-                </button>
-              </div>
-              <button
-                v-if="sliceOf(a.index) !== undefined"
-                type="button"
-                class="self-start pl-2 underline cursor-pointer text-fg-muted"
-                :data-testid="`records-add-${a.index}`"
-                @click="addRange(a.index)"
-              >
-                Add window
-              </button>
+                  <button
+                    v-for="r in listRows(a.index)"
+                    :key="r.i"
+                    type="button"
+                    class="flex items-center gap-2 px-2 py-0.5 text-left cursor-pointer hover:bg-surface-hover border-b border-line-subtle last:border-b-0"
+                    :title="`${r.label} — click to keep or drop this record`"
+                    :aria-pressed="r.kept"
+                    :data-testid="`records-item-${a.index}-${r.i}`"
+                    @click="toggleRecord(a.index, r.i, false)"
+                  >
+                    <span
+                      class="w-3 h-3 rounded shrink-0 border"
+                      :class="
+                        r.kept
+                          ? 'bg-fg-secondary border-fg-secondary'
+                          : 'border-line-subtle'
+                      "
+                    ></span>
+                    <span
+                      class="truncate font-mono text-caption"
+                      :class="r.kept ? 'text-fg-secondary' : 'text-fg-muted'"
+                      >{{ r.i + 1 }}. {{ r.label }}</span
+                    >
+                  </button>
+                </div>
+                <!-- Preview: drop records in place, restore from a marker -->
+                <div
+                  v-else
+                  class="flex flex-col max-h-40 overflow-auto rounded border border-line-subtle"
+                  :data-testid="`records-preview-${a.index}`"
+                >
+                  <template v-for="row in previewRows(a.index)">
+                    <button
+                      v-if="!row.marker"
+                      :key="`r${row.pos}`"
+                      type="button"
+                      class="flex items-center gap-2 px-2 py-0.5 text-left cursor-pointer hover:bg-surface-hover border-b border-line-subtle last:border-b-0"
+                      :title="`${labelOf(a.index, row.pos)} — click to drop, Shift-click for a run`"
+                      :data-testid="`records-rec-${a.index}-${row.pos}`"
+                      @click="toggleRecord(a.index, row.pos, $event.shiftKey)"
+                    >
+                      <span
+                        class="font-mono text-caption text-fg-muted shrink-0"
+                        >{{ row.pos + 1 }}</span
+                      >
+                      <span
+                        class="truncate font-mono text-caption text-fg-secondary"
+                        >{{ labelOf(a.index, row.pos) }}</span
+                      >
+                    </button>
+                    <button
+                      v-else
+                      :key="`d${row.from}`"
+                      type="button"
+                      class="px-2 py-0.5 text-left italic text-fg-muted cursor-pointer hover:text-fg-secondary border-b border-line-subtle last:border-b-0"
+                      title="Dropped — click to bring these records back"
+                      :data-testid="`records-drop-${a.index}-${row.from}`"
+                      @click="restoreRun(a.index, row.from, row.to)"
+                    >
+                      [+{{ row.count }} record{{ row.count === 1 ? "" : "s" }}]
+                    </button>
+                  </template>
+                </div>
+              </template>
             </div>
           </div>
           <input

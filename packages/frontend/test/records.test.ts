@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { Piece } from "../src/focus";
-import { detectArrays, subsetRecords } from "../src/records";
+import {
+  detectArrays,
+  keptToRanges,
+  rangesToKept,
+  recordSummaries,
+  subsetRecords,
+} from "../src/records";
 import { formatJson } from "../src/pretty";
 
 const breaks = (text: string) => (text.match(/\n/g) ?? []).length;
@@ -200,5 +206,79 @@ describe("subsetRecords", () => {
       "[+1 record]",
     ]);
     expect(accounted(pieces)).toBe(breaks(body));
+  });
+});
+
+describe("rangesToKept / keptToRanges", () => {
+  it("marks the kept positions of one window", () => {
+    expect(rangesToKept([{ from: 2, to: 4 }], 5)).toEqual([
+      false, true, true, true, false,
+    ]);
+  });
+  it("clamps out-of-range and swaps a reversed window, like subsetRecords", () => {
+    expect(rangesToKept([{ from: 0, to: 99 }], 3)).toEqual([true, true, true]);
+    expect(rangesToKept([{ from: 4, to: 2 }], 5)).toEqual([
+      false, true, true, true, false,
+    ]);
+  });
+  it("unions several windows", () => {
+    expect(rangesToKept([{ from: 1, to: 1 }, { from: 4, to: 5 }], 5)).toEqual([
+      true, false, false, true, true,
+    ]);
+  });
+  it("compresses a kept-set into minimal merged windows", () => {
+    expect(keptToRanges([true, false, false, true, true])).toEqual([
+      { from: 1, to: 1 },
+      { from: 4, to: 5 },
+    ]);
+    expect(keptToRanges([false, false])).toEqual([]);
+    expect(keptToRanges([true, true, true])).toEqual([{ from: 1, to: 3 }]);
+  });
+  it("round-trips: kept -> ranges -> kept is identity", () => {
+    for (const kept of [
+      [true, false, true, true, false, false, true],
+      [false, false, false],
+      [true, true, true, true],
+    ])
+      expect(rangesToKept(keptToRanges(kept), kept.length)).toEqual(kept);
+  });
+  it("agrees with subsetRecords: ranges from a kept-set drop exactly !kept", () => {
+    const kept = [true, false, false, true, false]; // keep records 1 and 4 of 5
+    const pieces = subsetRecords(SCALARS, [
+      { index: 0, ranges: keptToRanges(kept) },
+    ]);
+    // Two dropped runs (2-3 and 5) -> two markers; kept scalars 1 and 4 remain.
+    expect(markers(pieces).map((m) => m.text)).toEqual([
+      "[+2 records]",
+      "[+1 record]",
+    ]);
+    expect(joined(pieces)).toContain("1");
+    expect(joined(pieces)).toContain("4");
+    expect(accounted(pieces)).toBe(breaks(SCALARS));
+  });
+});
+
+describe("recordSummaries", () => {
+  it("gives a flat, truncated label per record of each array, in order", () => {
+    const body =
+      '{"data":{"edges":[{"node":{"id":"usr_1","role":"admin"}},{"node":{"id":"usr_2","role":"staff"}}]}}';
+    expect(recordSummaries(body)).toEqual([
+      {
+        index: 0,
+        summaries: [
+          '{"node":{"id":"usr_1","role":"admin"}}',
+          '{"node":{"id":"usr_2","role":"staff"}}',
+        ],
+      },
+    ]);
+  });
+  it("collapses whitespace and truncates long records with an ellipsis", () => {
+    const body = `[\n  "${"x".repeat(200)}"\n]`;
+    const [arr] = recordSummaries(body);
+    expect(arr?.summaries[0]?.length).toBe(80);
+    expect(arr?.summaries[0]?.endsWith("\u2026")).toBe(true);
+  });
+  it("is empty on a body with no array", () => {
+    expect(recordSummaries('{"a":1}')).toEqual([]);
   });
 });

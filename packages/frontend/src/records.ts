@@ -195,6 +195,61 @@ export type RecordRange = { from: number; to: number };
 export type RecordSlice = { index: number; ranges: RecordRange[] };
 
 /**
+ * A boolean per record (index 0 = first) of a `length`-long array: true to keep.
+ * Mirrors `subsetRecords`' clamping and reversed-window handling, so the UI's
+ * kept-set and the slice agree. Out-of-range windows clamp in; an empty list
+ * keeps nothing.
+ */
+export function rangesToKept(ranges: RecordRange[], length: number): boolean[] {
+  const kept = new Array<boolean>(length).fill(false);
+  for (const r of ranges) {
+    let lo = clamp(r.from, 1, length);
+    let hi = clamp(r.to, 1, length);
+    if (lo > hi) [lo, hi] = [hi, lo];
+    for (let k = lo; k <= hi; k++) kept[k - 1] = true;
+  }
+  return kept;
+}
+
+/** The kept-set as a minimal union of 1-based windows (merged, in order).
+ * An all-false kept-set yields `[]`, which `subsetRecords` reads as "keep all"
+ * (the opposite of "keep none"): callers must guarantee at least one kept. */
+export function keptToRanges(kept: boolean[]): RecordRange[] {
+  const ranges: RecordRange[] = [];
+  for (let i = 0; i < kept.length;) {
+    if (kept[i] !== true) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j + 1 < kept.length && kept[j + 1] === true) j++;
+    ranges.push({ from: i + 1, to: j + 1 });
+    i = j + 1;
+  }
+  return ranges;
+}
+
+/** A one-line, generic label for each record of every array (document order),
+ * built from the raw element text — whitespace collapsed, truncated — so values
+ * survive (never parsed) and the user can pick records by what is in them. */
+export function recordSummaries(
+  body: string,
+): { index: number; summaries: string[] }[] {
+  return scanArraySpans(body).map((span, index) => ({
+    index,
+    summaries: span.elements.map((e) => summarize(body.slice(e.start, e.end))),
+  }));
+}
+
+const SUMMARY_MAX = 80;
+const summarize = (text: string): string => {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > SUMMARY_MAX
+    ? flat.slice(0, SUMMARY_MAX - 1) + "\u2026"
+    : flat;
+};
+
+/**
  * Slice one or more JSON arrays in `text`, each to a union of 1-based windows
  * (clamped to its length, reversed windows swapped), collapsing every dropped
  * run of records into a grey marker. Returns pieces: kept text is verbatim

@@ -191,7 +191,10 @@ Only white space changes: numbers, escapes and the order of keys stay exactly as
 When a response body is JSON holding a large array — think a GraphQL query that returns hundreds of records — the **Records** controls in the **Parts** panel let you screenshot just the part that matters.
 
 - Open **Parts…**. Exhibit lists every JSON array it finds in the body, largest first.
-- Turn on the arrays you want to slice, and for each set a **from–to** window of records to keep. Press **Add window** to keep a second stretch (say records 1–3 and 50–52). Every dropped run collapses to a grey `[+N records]` marker, and the surrounding JSON — and the kept records, byte for byte — stay intact.
+- Turn on an array to slice it, then choose the records to keep in one of two views:
+  - **Preview** shows the records in order. Click a record to drop it, **Shift-click** to drop a run, and click a grey `[+N records]` marker to bring those records back.
+  - **List** shows each record's content. Tick the ones to keep, or use **All**, **First 5** or **Last 5**.
+- Every dropped run collapses to a grey `[+N records]` marker, and the surrounding JSON — and the kept records, byte for byte — stay intact.
 - It reads best with **Pretty** on (the default), so each record sits on its own lines.
 
 The Records controls only appear when the response body is JSON with an array.

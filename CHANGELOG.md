@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.0]
+
+- **Pick records by pointing, not by counting** — the Records control in the **Parts** panel now has a **Preview** and a **List** view instead of typed from–to windows. In **Preview**, click a record to drop it (Shift-click for a run), and click a `[+N records]` marker to bring records back. In **List**, tick records by what's in them, with **All / First 5 / Last 5** shortcuts. Your saved selections carry over unchanged.
+
 ## [0.8.0]
 
 - **Renamed to Exhibit** — the plugin is now called **Exhibit** in the Plugins table, the right-click menu (**Plugins → Exhibit → Take a screenshot**) and the command palette. Only the name changed: your saved settings and profiles carry over, and updates install as usual.
