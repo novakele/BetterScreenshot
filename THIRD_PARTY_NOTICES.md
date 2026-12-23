@@ -1,6 +1,6 @@
 # Third-party notices
 
-BetterScreenshot bundles the following library.
+Exhibit bundles the following library.
 
 ## fflate
 

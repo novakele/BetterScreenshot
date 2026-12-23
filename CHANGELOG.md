@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.0]
+
+- **Renamed to Exhibit** — the plugin is now called **Exhibit** in the Plugins table, the right-click menu (**Plugins → Exhibit → Take a screenshot**) and the command palette. Only the name changed: your saved settings and profiles carry over, and updates install as usual.
+
 ## [0.7.0]
 
 - **Records moved into Parts** — the Records controls now live in the **Parts** panel (next to Response summary), beside the other response controls, instead of their own section in the settings list.

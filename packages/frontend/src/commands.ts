@@ -56,12 +56,12 @@ export function registerCommands(sdk: FrontendSDK) {
 
   sdk.commands.register(ID, {
     name: "Take a screenshot",
-    group: "BetterScreenshot",
+    group: "Exhibit",
     run,
   });
   sdk.commands.register(AUTOMATE_ID, {
     name: "Screenshot Automate results",
-    group: "BetterScreenshot",
+    group: "Exhibit",
     run: runAutomate,
   });
   sdk.commandPalette.register(ID);

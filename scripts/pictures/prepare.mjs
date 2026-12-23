@@ -1,7 +1,7 @@
 /**
  * Prepare a test Caido for the pictures: a new project whose HTTP History holds
  * four made-up requests on shop.test. Run server.mjs first, and install
- * BetterScreenshot (dist/plugin_package.zip) unless INSTALL=0.
+ * Exhibit (dist/plugin_package.zip) unless INSTALL=0.
  * Never use a Caido with client data.
  */
 import path from "node:path";

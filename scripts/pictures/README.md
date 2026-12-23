@@ -1,8 +1,8 @@
 # README pictures
 
-Retakes every picture and GIF in BetterScreenshot's README from a real Caido, with made-up requests on `shop.test`. Retake them whenever visible text or layout changes.
+Retakes every picture and GIF in Exhibit's README from a real Caido, with made-up requests on `shop.test`. Retake them whenever visible text or layout changes.
 
-The engine — Caido helpers, recording and the store-limit check — comes from the shared [`caido-pictures`](https://git.breakme.ca/reparationlanglois/Caido-pictures) package. Fix it there, then bump its version in `package.json`. The three files here are specific to BetterScreenshot: `prepare.mjs` (the fixture), `pictures.mjs` (the steps), and `server.mjs` (a server that gives fixed, made-up responses, so the screenshots always show the same content — this is *not* the shared echo server).
+The engine — Caido helpers, recording and the store-limit check — comes from the shared [`caido-pictures`](https://git.breakme.ca/reparationlanglois/Caido-pictures) package. Fix it there, then bump its version in `package.json`. The three files here are specific to Exhibit: `prepare.mjs` (the fixture), `pictures.mjs` (the steps), and `server.mjs` (a server that gives fixed, made-up responses, so the screenshots always show the same content — this is *not* the shared echo server).
 
 ## Once
 
@@ -19,8 +19,8 @@ Start a fresh Caido on an empty folder, with guests allowed, never one with clie
 From `scripts/pictures`, after `pnpm build` at the root of the repo:
 
 ```bash
-node server.mjs &    # made-up responses, on 127.0.0.1:9081 (BetterScreenshot's own)
-node prepare.mjs     # new project, 4 requests in HTTP History, installs BetterScreenshot
+node server.mjs &    # made-up responses, on 127.0.0.1:9081 (Exhibit's own)
+node prepare.mjs     # new project, 4 requests in HTTP History, installs Exhibit
 node pictures.mjs    # takes every picture
 pnpm check           # checks the README images against Caido's limits
 ```

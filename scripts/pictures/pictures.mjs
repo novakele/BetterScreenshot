@@ -1,5 +1,5 @@
 /**
- * Retake BetterScreenshot's README pictures into docs/images/.
+ * Retake Exhibit's README pictures into docs/images/.
  *
  *   node pictures.mjs              every picture, after prepare.mjs
  *   node pictures.mjs take focus   only these steps
@@ -39,12 +39,12 @@ const clearProfiles = async () => {
     await p.waitForTimeout(150);
   }
 };
-/** Right-click a History row → Plugins → BetterScreenshot → Take a screenshot; `rec` moves the mouse visibly. */
+/** Right-click a History row → Plugins → Exhibit → Take a screenshot; `rec` moves the mouse visibly. */
 async function openShot(name, rec = false) {
   const r = row(name);
   if (rec) await move(p, r);
   await r.click({ button: "right" }); await p.waitForTimeout(500);
-  for (const item of ["Plugins", "BetterScreenshot"]) {
+  for (const item of ["Plugins", "Exhibit"]) {
     const m = p.getByRole("menuitem", { name: item }).first();
     if (rec) await move(p, m); else await m.hover();
     await p.waitForTimeout(300);
@@ -53,11 +53,11 @@ async function openShot(name, rec = false) {
   if (rec) await click(p, take); else await take.click();
   await p.waitForTimeout(1800);
 }
-/** Open the Automate results window from a History row's BetterScreenshot menu. */
+/** Open the Automate results window from a History row's Exhibit menu. */
 async function openAutomate() {
   await go("/http-history"); await p.waitForTimeout(800);
   await row("/account/login").click({ button: "right" }); await p.waitForTimeout(500);
-  for (const item of ["Plugins", "BetterScreenshot"]) { await p.getByRole("menuitem", { name: item }).first().hover(); await p.waitForTimeout(300); }
+  for (const item of ["Plugins", "Exhibit"]) { await p.getByRole("menuitem", { name: item }).first().hover(); await p.waitForTimeout(300); }
   await p.getByRole("menuitem", { name: "Screenshot Automate results" }).first().click(); await p.waitForTimeout(2200);
 }
 /** Save the preview image itself, as Save would. */
@@ -97,7 +97,7 @@ const steps = {
   async menu() {
     await row("/login?ReturnUrl").click(); await p.waitForTimeout(600);
     await row("/login?ReturnUrl").click({ button: "right" }); await p.waitForTimeout(500);
-    for (const item of ["Plugins", "BetterScreenshot", "Take a screenshot"]) { await p.getByRole("menuitem", { name: item }).first().hover(); await p.waitForTimeout(400); }
+    for (const item of ["Plugins", "Exhibit", "Take a screenshot"]) { await p.getByRole("menuitem", { name: item }).first().hover(); await p.waitForTimeout(400); }
     await p.screenshot({ path: out("menu.png") });
     await p.getByRole("menuitem", { name: "Take a screenshot" }).first().click(); await p.waitForTimeout(2000);
     await savePreview(out("example.png")); await close();

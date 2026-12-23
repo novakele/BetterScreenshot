@@ -5,10 +5,10 @@ import path from "path";
 
 export default defineConfig({
   id: "betterscreenshot",
-  name: "BetterScreenshot",
+  name: "Exhibit",
   description:
     "Report-ready images of a request and its response: right-click any request, trim the noise, wrap at 120 columns, copy or save.",
-  version: "0.7.0",
+  version: "0.8.0",
   author: {
     name: "novakele",
     email: "novakele@pm.me",

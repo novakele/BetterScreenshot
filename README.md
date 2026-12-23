@@ -1,6 +1,6 @@
-# BetterScreenshot
+# Exhibit
 
-Report-ready images of an HTTP request and its response, for [Caido](https://caido.io). Right-click a request, and BetterScreenshot hides the noise, redacts secrets, adds line numbers and colours, and wraps the text at 120 columns. Copy the image into your report or save it as a PNG.
+Report-ready images of an HTTP request and its response, for [Caido](https://caido.io). Right-click a request, and Exhibit hides the noise, redacts secrets, adds line numbers and colours, and wraps the text at 120 columns. Copy the image into your report or save it as a PNG.
 
 ![Right-click a request in HTTP History, choose Take a screenshot, and save the image](docs/images/take.gif)
 
@@ -23,9 +23,9 @@ Report-ready images of an HTTP request and its response, for [Caido](https://cai
 1. Find the request:
    - **HTTP History** or **Search**: right-click its row.
    - **Replay**: right-click inside the request or the response. You can also open the command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) and run **Take a screenshot**.
-2. Choose **Plugins** → **BetterScreenshot** → **Take a screenshot**.
+2. Choose **Plugins** → **Exhibit** → **Take a screenshot**.
 
-   ![The right-click menu in HTTP History, open on Plugins, BetterScreenshot, Take a screenshot](docs/images/menu.png)
+   ![The right-click menu in HTTP History, open on Plugins, Exhibit, Take a screenshot](docs/images/menu.png)
 
 3. The **Screenshot** window opens with the image already made. The defaults suit most reports: you can often go straight to the next step.
 4. Click **Copy** and paste the image into your report, or click **Save** for a PNG file.
@@ -74,18 +74,18 @@ Caido remembers your choices for the next screenshots, except Dark and Light, wh
 
 **Copy** only works when Caido is opened on `localhost`, over HTTPS, or in the desktop app: browsers do not let pages copy images otherwise. On a plain-HTTP address, right-click the image and choose your browser's **Copy image**, or use **Save**.
 
-Everything happens inside Caido. BetterScreenshot sends nothing anywhere and loads nothing from the internet.
+Everything happens inside Caido. Exhibit sends nothing anywhere and loads nothing from the internet.
 
 ## Automate: screenshot a results table
 
-A single request is not the only thing worth a picture. When you run **Automate**, the results list — every payload, its status, length and round-trip time — is often the finding. BetterScreenshot turns that list into the same report-ready image.
+A single request is not the only thing worth a picture. When you run **Automate**, the results list — every payload, its status, length and round-trip time — is often the finding. Exhibit turns that list into the same report-ready image.
 
 ![An Automate password spray: rows 18 to 23, the one 200 among the 401s, with a summary of the whole run](docs/images/automate.png)
 
 Open it in either of two ways:
 
 - From the **command palette** (<kbd>Ctrl</kbd>+<kbd>K</kbd>): run **Screenshot Automate results**.
-- Right-click any request and choose **Plugins** → **BetterScreenshot** → **Screenshot Automate results**. (Automate's own rows have no plugin menu, so the entry lives on the request menus; it opens the same window wherever you start it.)
+- Right-click any request and choose **Plugins** → **Exhibit** → **Screenshot Automate results**. (Automate's own rows have no plugin menu, so the entry lives on the request menus; it opens the same window wherever you start it.)
 
 The window picks your most recent run. Its controls replace the request/response ones:
 
@@ -190,7 +190,7 @@ Only white space changes: numbers, escapes and the order of keys stay exactly as
 
 When a response body is JSON holding a large array — think a GraphQL query that returns hundreds of records — the **Records** controls in the **Parts** panel let you screenshot just the part that matters.
 
-- Open **Parts…**. BetterScreenshot lists every JSON array it finds in the body, largest first.
+- Open **Parts…**. Exhibit lists every JSON array it finds in the body, largest first.
 - Turn on the arrays you want to slice, and for each set a **from–to** window of records to keep. Press **Add window** to keep a second stretch (say records 1–3 and 50–52). Every dropped run collapses to a grey `[+N records]` marker, and the surrounding JSON — and the kept records, byte for byte — stay intact.
 - It reads best with **Pretty** on (the default), so each record sits on its own lines.
 
@@ -219,15 +219,15 @@ Bodies are made readable when they can be:
 ## Checklist before you share an image
 
 - [ ] The request and the response show what the finding is about: turn Focus off or use **Parts** if something is missing.
-- [ ] No session, token or password is visible. BetterScreenshot redacts what it recognises by name, but a secret with an unusual name, such as `X-Shop-Key`, can be missed: set it to **Redact** in **Parts**.
-- [ ] No client data is visible, such as names, emails or addresses in a response. BetterScreenshot cannot recognise those: use **Redact** or **Hide**.
+- [ ] No session, token or password is visible. Exhibit redacts what it recognises by name, but a secret with an unusual name, such as `X-Shop-Key`, can be missed: set it to **Redact** in **Parts**.
+- [ ] No client data is visible, such as names, emails or addresses in a response. Exhibit cannot recognise those: use **Redact** or **Hide**.
 - [ ] Light colours if the report will be printed.
 
 ## Something is not working
 
 | What you see | What to do |
 |---|---|
-| **Take a screenshot** is not in the menu | It is under **Plugins** → **BetterScreenshot**. If it is not there, check that the plugin is installed and turned on in **Plugins**. Then reload Caido with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> |
+| **Take a screenshot** is not in the menu | It is under **Plugins** → **Exhibit**. If it is not there, check that the plugin is installed and turned on in **Plugins**. Then reload Caido with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> |
 | "This is too long for one image" | Turn on **Trim** or **Focus**, lower the number of lines, or show only the request or the response |
 | "The request was edited after it was sent" | The image shows the request as it was sent, to match its response. Send it again to capture your edits |
 | "This request was not sent yet" | Send it in Replay first to get a response |
@@ -235,13 +235,13 @@ Bodies are made readable when they can be:
 
 ## Install
 
-You need Caido. BetterScreenshot was tested on version 0.60.1.
+You need Caido. Exhibit was tested on version 0.60.1.
 
 1. [Download `plugin_package.zip`](https://github.com/novakele/BetterScreenshot/releases/latest/download/plugin_package.zip), always the latest version ([what's new](https://github.com/novakele/BetterScreenshot/releases/latest)). **Do not unzip it.**
 2. In Caido, open **Plugins** in the left sidebar, then click **Install Package** and choose the zip.
-3. Open the **Installed** tab. BetterScreenshot should be listed.
+3. Open the **Installed** tab. Exhibit should be listed.
 
-BetterScreenshot has no page or button of its own. It adds **Take a screenshot** to the right-click menus, and to the command palette.
+Exhibit has no page or button of its own. It adds **Take a screenshot** to the right-click menus, and to the command palette.
 
 ## Build from source
 

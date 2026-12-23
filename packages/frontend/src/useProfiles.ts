@@ -173,7 +173,7 @@ export function useProfiles<S>(opts: {
       );
     } catch {
       sdk.window.showToast(
-        "Could not import the file. Is it a BetterScreenshot profiles file?",
+        "Could not import the file. Is it an Exhibit profiles file?",
         { variant: "error" },
       );
     }

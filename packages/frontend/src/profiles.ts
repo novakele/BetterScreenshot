@@ -152,7 +152,7 @@ export function parseNamedProfileFile<S>(
 ): NamedProfile<S>[] {
   const data: unknown = JSON.parse(text);
   if (asRecord(data).format !== format)
-    throw new Error("Not a BetterScreenshot profiles file");
+    throw new Error("Not an Exhibit profiles file");
   return coerceNamedProfiles(asRecord(data).profiles, coerce);
 }
 

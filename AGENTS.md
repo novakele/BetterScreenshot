@@ -1,6 +1,6 @@
-# BetterScreenshot: guide for AI agents
+# Exhibit: guide for AI agents
 
-Caido plugin. Users right-click a request in HTTP History, Search or Replay, choose **Plugins → BetterScreenshot → Take a screenshot**, and get a report-ready PNG of the request and its response. Read `README.md` for what users see. The layout follows the matched-panes reference design; shared design rules for the maintainer's plugins live in the `caido-plugin-design` repo (`DESIGN.md`). The specification and its decisions are in the maintainer's spec document; the README and this file are the source of truth for the code.
+Caido plugin. Users right-click a request in HTTP History, Search or Replay, choose **Plugins → Exhibit → Take a screenshot**, and get a report-ready PNG of the request and its response. **Exhibit** is the display name only (set by `caido.config.ts` `name`, which drives the Plugins table and the right-click submenu, plus the `commands.ts` `group`); the plugin **id** stays `betterscreenshot` and must never change — installs, updates, the `sdk.storage` namespace, the `*_FORMAT` profile tags, and the repo and store entry all key off it. The plugin was named BetterScreenshot before 0.8.0. Read `README.md` for what users see. The layout follows the matched-panes reference design; shared design rules for the maintainer's plugins live in the `caido-plugin-design` repo (`DESIGN.md`). The specification and its decisions are in the maintainer's spec document; the README and this file are the source of truth for the code.
 
 ## Rules
 
