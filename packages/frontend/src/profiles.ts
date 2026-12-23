@@ -4,6 +4,8 @@
  * its validation are unit-tested. Per-request Parts and transient UI state are
  * deliberately not part of a profile.
  */
+import type { Scheme } from "./screenshot";
+
 export const PROFILE_FORMAT = "betterscreenshot-profiles";
 export const PROFILE_VERSION = 1;
 
@@ -25,6 +27,7 @@ export type ProfileSettings = {
   /** Show the response round-trip time under the response pane title. */
   showTime: boolean;
   frame: boolean;
+  scheme: Scheme;
 };
 export type Profile = { id: string; name: string; settings: ProfileSettings };
 
@@ -43,10 +46,12 @@ export const DEFAULT_SETTINGS: ProfileSettings = {
   showSize: false,
   showTime: false,
   frame: true,
+  scheme: "dark",
 };
 
 const SHOWS = ["both", "request", "response"] as const;
 const LAYOUTS = ["stacked", "side"] as const;
+const SCHEMES = ["dark", "light"] as const;
 
 export const asRecord = (v: unknown): Record<string, unknown> =>
   typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
@@ -87,6 +92,7 @@ export function coerceSettings(v: unknown): ProfileSettings {
     showSize: bool(o.showSize, d.showSize),
     showTime: bool(o.showTime, d.showTime),
     frame: bool(o.frame, d.frame),
+    scheme: oneOf(o.scheme, SCHEMES, d.scheme),
   };
 }
 

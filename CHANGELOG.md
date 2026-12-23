@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.1]
+
+- **Profiles now remember the theme** — a profile saves its **Dark / Light** choice, so switching profiles switches the image theme and the theme is restored when you reopen the window. (Automate profiles already did this.)
+
 ## [0.9.0]
 
 - **Pick records by pointing, not by counting** — the Records control in the **Parts** panel now has a **Preview** and a **List** view instead of typed from–to windows. In **Preview**, click a record to drop it (Shift-click for a run), and click a `[+N records]` marker to bring records back. In **List**, tick records by what's in them, with **All / First 5 / Last 5** shortcuts. Your saved selections carry over unchanged.

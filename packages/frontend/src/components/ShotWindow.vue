@@ -129,6 +129,8 @@ type Stored = {
   /** Show the response round-trip time under the response pane title. */
   showTime?: boolean;
   frame?: boolean;
+  /** Dark or light theme for the image; defaults to Caido's current theme. */
+  scheme?: Scheme;
   /** Show the request as typed on screen, not as sent (Replay only). */
   asTyped?: boolean;
   /** The Image section of the settings is open. */
@@ -338,7 +340,7 @@ const requestMsg = computed(() =>
 );
 const imageOpen = ref(stored.imageOpen ?? false);
 // Always starts like Caido, so a choice made for one report is not kept.
-const scheme = ref<Scheme>(caidoScheme());
+const scheme = ref<Scheme>(stored.scheme ?? caidoScheme());
 const choosing = ref(false);
 const currentSettings = (): ProfileSettings => ({
   show: show.value,
@@ -355,6 +357,7 @@ const currentSettings = (): ProfileSettings => ({
   showSize: showSize.value,
   showTime: showTime.value,
   frame: frame.value,
+  scheme: scheme.value,
 });
 const applySettings = (s: ProfileSettings) => {
   show.value = s.show;
@@ -371,6 +374,7 @@ const applySettings = (s: ProfileSettings) => {
   showSize.value = s.showSize;
   showTime.value = s.showTime;
   frame.value = s.frame;
+  scheme.value = s.scheme;
 };
 // One template ref for the single hidden file input (shared by both profile
 // sets; only the live mode's section renders it). useTemplateRef must not be
@@ -779,6 +783,7 @@ watch(
     showTime,
     asTyped,
     frame,
+    scheme,
     imageOpen,
     profiles,
     activeProfileId,
@@ -803,6 +808,7 @@ watch(
       showTime: showTime.value,
       asTyped: asTyped.value,
       frame: frame.value,
+      scheme: scheme.value,
       imageOpen: imageOpen.value,
       profiles: profiles.value,
       activeProfileId: activeProfileId.value,

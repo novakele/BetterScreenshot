@@ -27,6 +27,7 @@ describe("coerceSettings", () => {
         "numbers",
         "prettyRequest",
         "prettyResponse",
+        "scheme",
         "showSize",
         "showTime",
         "show",
@@ -46,6 +47,8 @@ describe("coerceSettings", () => {
     expect(coerceSettings({ show: "nope" }).show).toBe("both");
     expect(coerceSettings({ layout: 5 }).layout).toBe("stacked");
     expect(coerceSettings({ match: "yes" }).match).toBe(true);
+    expect(coerceSettings({ scheme: "light" }).scheme).toBe("light");
+    expect(coerceSettings({ scheme: "nope" }).scheme).toBe("dark");
   });
 
   it("floors and clamps columns and lines", () => {
