@@ -36,6 +36,8 @@ This is the saved image. Secrets are redacted, headers that rarely matter are hi
 
 In Replay, the image shows the request **as it was sent**, so that it matches its response. When what is on screen differs from what was sent — because you edited it after sending, or Tagvertor converted your tags on the way out — the **Show** panel adds a **Request** switch: **Sent** (the default) matches the response, and **As typed** shows the request as it stands in the editor, tags and all. The response is the same either way.
 
+![The Request switch set to As typed, showing an unconverted Tagvertor tag that was not in the sent request](docs/images/astyped.png)
+
 ## The Screenshot window
 
 ![The Screenshot window with each control numbered](docs/images/window.png)
@@ -70,7 +72,7 @@ The settings are on the left, in four groups. The preview on the right **is** th
 
 What you see is what you copy or save.
 
-Caido remembers your choices for the next screenshots, except Dark and Light, which start like Caido every time.
+Caido remembers your choices for the next screenshots. The first time you take one, **Dark** or **Light** follows Caido's own theme; after that it keeps whatever you last chose.
 
 **Copy** only works when Caido is opened on `localhost`, over HTTPS, or in the desktop app: browsers do not let pages copy images otherwise. On a plain-HTTP address, right-click the image and choose your browser's **Copy image**, or use **Save**.
 
@@ -100,12 +102,13 @@ The window picks your most recent run. Its controls replace the request/response
 
 ## Profiles: save your settings
 
-A profile is a named set of the window's settings — Show, Bodies, Focus, Image and the rest. Set the window up the way a report wants it, then save it and bring it back in one click.
+A profile is a named set of the window's settings — Show, Bodies, Focus, the Image settings (the theme included) and the rest. Set the window up the way a report wants it, then save it and bring it back in one click.
 
 ![The Profiles controls with a saved "Report (light)" profile](docs/images/profiles.png)
 
 - **New** saves the current settings under a name you type.
 - Pick a profile from the dropdown to apply it. **Update** saves your latest changes back into it, and an "Unsaved changes" hint shows when the live settings no longer match. **Rename** and **Delete** act on the chosen one.
+- A profile saves the **theme** too, so you can keep a light profile for printing next to a dark one for the screen, and switch between them in one click.
 - **Export** writes your profiles to a JSON file and **Import** adds profiles from one, so you can share a house style with your team.
 
 A profile holds the window's settings only. What you hide or redact in **Parts** is remembered separately, by name, for every request.
@@ -170,6 +173,8 @@ Without you doing anything, these values are replaced by `[redacted]`:
 - Headers, cookies, parameters and JSON keys whose names say they hold a secret, such as `password`, `pass`, `access_token`, `apiKey`, `client_secret`, `ASP.NET_SessionId`, `.ASPXAUTH` or `PHPSESSID`. Names that only describe a secret, such as `token_type`, are kept
 - In `Set-Cookie`, only the value: the attributes stay, because `Secure` and `HttpOnly` are often the finding. `Set-Cookie: ASP.NET_SessionId=[redacted]; path=/; HttpOnly`
 
+![A request with Focus off: the Authorization bearer token and the session cookie are redacted, everything else is shown](docs/images/secrets.png)
+
 Redaction works **with Focus off too**: turning Focus off shows everything else, never the secrets. If your finding needs a secret, such as a token signed with `alg: none`, set it to **Show** in **Parts**.
 
 The image is drawn from the text, so a redacted value is never in the file. It cannot be recovered the way a blurred or covered screenshot sometimes can.
@@ -177,6 +182,8 @@ The image is drawn from the text, so a redacted value is never in the file. It c
 ## Pretty: readable bodies
 
 Servers often send JSON and HTML on one long line. **Pretty** is on by default and lays the body out as an editor would:
+
+![A JSON response on one line, then laid out one value per line when Pretty is on](docs/images/pretty.gif)
 
 - **JSON** is indented, one value per line. The query of a **GraphQL** request is broken into one field per line, inside its string.
 - **HTML and XML** get one tag per line, indented. Text stays on the line of its tag, and so do tags inside text: a reflected `<script>` stays on the line where it was reflected.
@@ -189,6 +196,8 @@ Only white space changes: numbers, escapes and the order of keys stay exactly as
 ## Records: slice a long JSON array
 
 When a response body is JSON holding a large array — think a GraphQL query that returns hundreds of records — the **Records** controls in the **Parts** panel let you screenshot just the part that matters.
+
+![Slicing a long orders array: dropping records in the Preview view, then keeping the first five in the List view](docs/images/records.gif)
 
 - Open **Parts…**. Exhibit lists every JSON array it finds in the body, largest first.
 - Turn on an array to slice it, then choose the records to keep in one of two views:

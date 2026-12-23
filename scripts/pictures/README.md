@@ -25,7 +25,7 @@ node pictures.mjs    # takes every picture
 pnpm check           # checks the README images against Caido's limits
 ```
 
-`node pictures.mjs take focus` retakes only those steps. The steps: `menu window take focus parts examples`. Each starts by setting the window back to the defaults.
+`node pictures.mjs take focus` retakes only those steps. The steps: `menu window take focus parts examples annotate automate profiles pretty records secrets astyped`. Each starts by setting the window back to the defaults.
 
 Settings: `CAIDO` (default `http://127.0.0.1:8080`), `CAIDO_TOKEN` if guests are not allowed, `SHOP_IP` (where Caido sends `shop.test`, default `127.0.0.1`), `SHOP_PORT` (default 9081), `INSTALL=0` to keep the installed plugin, and `HOST` / `PORT` for `server.mjs`. If Caido runs on another machine, start the server with `HOST=0.0.0.0` and set `SHOP_IP` to this machine's address.
 

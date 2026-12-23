@@ -4,7 +4,8 @@
  *   node pictures.mjs              every picture, after prepare.mjs
  *   node pictures.mjs take focus   only these steps
  *
- * Steps: menu window take focus parts examples. Each starts from the default settings.
+ * Steps: menu window take focus parts examples annotate automate profiles pretty
+ * records secrets astyped. Each starts from the default settings.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -221,6 +222,64 @@ const steps = {
     const pad = 12;
     await p.screenshot({ path: out("profiles.png"), clip: { x: Math.max(0, Math.round(box.x - pad)), y: Math.max(0, Math.round(box.y - pad)), width: (Math.round(box.width + 2 * pad)) & ~1, height: Math.round(box.height + 2 * pad) } });
     await close();
+  },
+
+  /** pretty.gif: a minified JSON response, before and after Pretty. */
+  async pretty() {
+    await openShot("/api/orders/1042"); await press("show", "response"); await p.waitForTimeout(500);
+    const r = recorder(p, out("pretty.gif")); await r.start();
+    await r.caption("Servers often send JSON on one long line"); await press("pretty-response", false); await toPreview(); await p.waitForTimeout(2200);
+    await scrollTop(); await p.waitForTimeout(300);
+    await r.caption("Pretty lays it out, one value per line"); await click(p, t("pretty-response-true")); await toPreview(); await p.waitForTimeout(2400);
+    await r.caption(""); await p.waitForTimeout(300);
+    await r.stop({ width: 760, crop: await dialogCrop() }); await scrollTop(); await close();
+  },
+
+  /** records.gif: slice a long JSON array, Preview then List. */
+  async records() {
+    await openShot("/api/orders"); await press("show", "response"); await p.waitForTimeout(600);
+    const r = recorder(p, out("records.gif")); await r.start();
+    await r.caption("Open Parts: Exhibit lists every JSON array in the response"); await click(p, t("parts-button")); await p.waitForTimeout(1200);
+    await r.caption("Turn an array on to slice it"); await click(p, t("records-on-0-true")); await toPreview(); await p.waitForTimeout(1600);
+    await scrollTop(); await p.waitForTimeout(300);
+    await r.caption("Preview: click a record to drop it, a marker to bring it back");
+    await t("records-view-0-preview").click(); await p.waitForTimeout(400);
+    await click(p, t("records-rec-0-2")); await p.waitForTimeout(500);
+    await click(p, t("records-rec-0-3")); await toPreview(); await p.waitForTimeout(1800);
+    await scrollTop(); await p.waitForTimeout(300);
+    await r.caption("List: tick the records to keep, or All / First 5 / Last 5");
+    await t("records-view-0-list").click(); await p.waitForTimeout(400);
+    await click(p, t("records-first-0")); await toPreview(); await p.waitForTimeout(2000);
+    await r.caption(""); await p.waitForTimeout(300);
+    await r.stop({ width: 820, crop: await dialogCrop() }); await scrollTop(); await close();
+  },
+
+  /** secrets.png: automatic redaction, shown with Focus off. */
+  async secrets() {
+    await openShot("/api/orders/1042"); await press("show", "request"); await press("focus", false); await p.waitForTimeout(800);
+    await savePreview(out("secrets.png")); await close();
+  },
+
+  /** astyped.png: the Replay "Sent / As typed" switch, showing an unconverted tag. */
+  async astyped() {
+    await go("/replay"); await p.waitForTimeout(1200);
+    await p.getByText("Search (tagged)").first().click(); await p.waitForTimeout(1400);
+    // Add a Tagvertor-style tag in the editor, so what is on screen differs from
+    // what was sent — the divergence that reveals the Sent / As typed switch.
+    const editor = p.locator(".cm-content").first();
+    await editor.click(); await p.waitForTimeout(300);
+    await p.keyboard.press("Control+Home"); await p.keyboard.press("End");
+    await p.keyboard.press("Enter");
+    await p.keyboard.insertText("X-Nonce: <@base64>api:s3cr3t</@base64>");
+    await p.evaluate(() => document.activeElement?.blur());
+    await p.waitForTimeout(500);
+    await editor.click({ button: "right" }); await p.waitForTimeout(500);
+    for (const item of ["Plugins", "Exhibit"]) { await p.getByRole("menuitem", { name: item }).first().hover(); await p.waitForTimeout(300); }
+    await p.getByRole("menuitem", { name: "Take a screenshot" }).first().click(); await p.waitForTimeout(2200);
+    await t("request-source-true").click();
+    await press("focus", false); // else Focus hides the X-Nonce header and its tag
+    await p.waitForTimeout(600);
+    await savePreview(out("astyped.png")); await close();
   },
 };
 

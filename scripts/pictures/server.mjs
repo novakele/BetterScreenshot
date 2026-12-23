@@ -36,11 +36,25 @@ function answer(path, body = "") {
     const body = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <title>Search - Shop</title>\n  <link rel="stylesheet" href="/static/site.css">\n</head>\n<body>\n  <!-- results -->\n  <form action="/search" method="get">\n    <input type="search" name="q" value="">\n  </form>\n  <h1>No results for ${q}</h1>\n  <p class="hint">Check the spelling, or try another word.</p>\n</body>\n</html>\n`;
     return response("200 OK", ["Content-Type: text/html; charset=utf-8", "X-Frame-Options: DENY", "Cache-Control: no-store", "Server: nginx"], body);
   }
+  // A long JSON array on one line: for Pretty (reformat) and Records (slice).
+  if (url.pathname === "/api/orders") {
+    const names = ["Alex Martin", "Riley Chen", "Jordan Lee", "Sam Patel", "Casey Kim", "Dana Flores", "Morgan Ali", "Jamie Novak", "Taylor Reed", "Quinn Diaz"];
+    const statuses = ["shipped", "pending", "shipped", "refunded", "shipped", "cancelled"];
+    const orders = Array.from({ length: 30 }, (_, i) => ({
+      id: 1042 + i,
+      customer: { id: 70 + i, name: names[i % names.length], email: `${names[i % names.length].toLowerCase().replace(" ", ".")}@shop.test` },
+      total: Number((29.99 + i * 7.5).toFixed(2)),
+      status: statuses[i % statuses.length],
+    }));
+    const body = JSON.stringify({ data: { orders, totalCount: orders.length } });
+    return response("200 OK", ["Content-Type: application/json", "Server: nginx", "X-Request-Id: 9c2a-f731"], body);
+  }
   if (url.pathname.startsWith("/api/orders/")) {
+    // Minified on purpose, so Pretty has something to reformat.
     const body = JSON.stringify({
       id: 1042, customer: { id: 77, name: "Alex Martin", email: "alex.martin@shop.test" },
       items: [{ sku: "KB-104", qty: 1, price: 89.99 }], total: 89.99, paid: true, coupon: null, status: "shipped",
-    }, null, 2);
+    });
     return response("200 OK", ["Content-Type: application/json", "Server: nginx", "X-Request-Id: 7f3a-91c2"], body);
   }
   if (url.pathname === "/login")

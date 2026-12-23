@@ -6,7 +6,7 @@
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { graphql, installPlugin, routeHost, sendThroughProxy, uninstallPlugin, useNewProject } from "caido-pictures";
+import { createReplaySession, graphql, installPlugin, rawRequest, routeHost, sendThroughProxy, uninstallPlugin, useNewProject } from "caido-pictures";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const base = `http://shop.test:${process.env.SHOP_PORT ?? 9081}`;
@@ -42,8 +42,30 @@ await sendThroughProxy({
   headers: { "User-Agent": UA, Accept: "text/html", "Accept-Language": "en-CA,en;q=0.9", Cookie: "ASP.NET_SessionId=k3v9q2demo; theme=dark; _ga=GA1.2.3", Referer: `${base}/search?q=keyboard` },
 });
 await pause();
+// A JSON response holding a long array, for the Records and Pretty pictures.
+await sendThroughProxy({
+  url: `${base}/api/orders`,
+  headers: { "User-Agent": UA, Accept: "application/json", Authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI5OSJ9.demo-signature", Cookie: "ASP.NET_SessionId=k3v9q2demo" },
+});
+await pause();
 await seedSpray();
-console.log('Ready: project "Shop pentest" with 4 requests and an Automate spray');
+await seedTaggedReplay().catch((e) => console.log("tagged Replay seed skipped:", e.message));
+console.log('Ready: project "Shop pentest" with requests, an Automate spray, and a tagged Replay session');
+
+/**
+ * A Replay session, sent once so it has a response. The as-typed picture then
+ * edits its request in the editor (adds a Tagvertor-style tag) so what is on
+ * screen differs from what was sent — the only case where Exhibit shows the
+ * "Request: Sent / As typed" switch. The editor draft can't be set over GraphQL
+ * (it needs an editorState blob), so the edit happens in the picture step.
+ */
+async function seedTaggedReplay() {
+  const host = "shop.test", port = Number(process.env.SHOP_PORT ?? 9081);
+  const sent = rawRequest(["GET /search?q=keyboard HTTP/1.1", `Host: ${host}:${port}`, `User-Agent: ${UA}`, "Accept: text/html"]);
+  const id = await createReplaySession("Search (tagged)", sent, { host, port });
+  await graphql(`mutation($id:ID!){startReplayTask(sessionId:$id){task{replayEntry{id}}}}`, { id });
+  await new Promise((r) => setTimeout(r, 1500)); // let the response come back
+}
 
 /**
  * An Automate password spray on /account/login: 24 passwords, one of them
